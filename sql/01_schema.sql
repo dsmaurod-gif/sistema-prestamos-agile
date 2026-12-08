@@ -15,7 +15,8 @@ create table trabajadores (
   sede_id       int  not null references sedes(id),
   nombre        text not null,
   email         text not null unique,
-  rol           text not null default 'TRABAJADOR' check (rol in ('TRABAJADOR','ADMIN')),
+  rol           text not null default 'TRABAJADOR' check (rol in ('TRABAJADOR','ASESOR','ADMIN')),
+                                              -- ASESOR: ve la cartera de todas las sedes
   activo        boolean not null default true,
   auth_user_id  uuid,                         -- vínculo opcional con Supabase Auth
   creado_en     timestamptz not null default now()
@@ -30,14 +31,12 @@ create table parametros (
 
 create table clientes (
   id                   uuid primary key default gen_random_uuid(),
-  tipo_documento       text not null default 'DNI' check (tipo_documento = 'DNI'),  -- RN-04: solo DNI
   dni                  char(8) not null unique check (dni ~ '^[0-9]{8}$'),
   dni_caducidad        date not null,                    -- el DNI debe estar vigente
   nombres              text not null check (nombres  ~ '^[^0-9]+$' and length(trim(nombres))  > 0),
   apellidos            text not null check (apellidos ~ '^[^0-9]+$' and length(trim(apellidos)) > 0),
   telefono             text not null check (telefono ~ '^[0-9+ ]{7,15}$'),
   direccion            text,
-  nombre_verificado    boolean not null default false,  -- true = validado contra el servicio de identidad
   estado               text not null default 'AL_DIA' check (estado in ('AL_DIA','MOROSO','EXTRAJUDICIAL')),
   fecha_moroso         date,
   fecha_extrajudicial  date,
@@ -56,7 +55,6 @@ create table prestamos (
   monto             numeric(12,2) not null check (monto > 0 and monto <= 10000),   -- RN-05 (doble seguro)
   plazo_meses       int  not null check (plazo_meses between 1 and 60),            -- RN-08
   tea               numeric(6,4) not null,           -- 0.3000 = 30% TEA
-  metodo_cuota      text not null check (metodo_cuota in ('CUOTA_FIJA','CAPITAL_CONSTANTE')),
   fecha_desembolso  date not null,
   estado            text not null default 'VIGENTE' check (estado in ('VIGENTE','CANCELADO')),   -- no existe anulación: el préstamo es irreversible
   creado_en         timestamptz not null default now()
@@ -74,19 +72,36 @@ create table cuotas (
   interes            numeric(12,2) not null check (interes >= 0),
   saldo              numeric(12,2) not null,
   estado             text not null default 'PENDIENTE' check (estado in ('PENDIENTE','PAGADA','VENCIDA')),
-  fecha_pago         date,
+  fecha_pago         date,                                   -- día en que quedó PAGADA
+  -- Seguimiento de pagos y mora (requisitos 3 y 4)
+  pagado                numeric(12,2) not null default 0,    -- abonado a interés + capital
+  mora_acumulada        numeric(12,2) not null default 0,    -- mora devengada hasta mora_calculada_hasta
+  mora_calculada_hasta  date,                                -- último día ya incluido en mora_acumulada
+  mora_pagada           numeric(12,2) not null default 0,
+  mora_congelada_hasta  date,                                -- sin mora nueva hasta este día (amortización)
+  check (pagado >= 0 and pagado <= cuota),
   unique (prestamo_id, numero)
 );
 create index ix_cuotas_venc   on cuotas (fecha_vencimiento) where estado <> 'PAGADA';
 create index ix_cuotas_estado on cuotas (estado);
 
-create table bitacora (
-  id             bigserial primary key,
-  fecha          timestamptz not null default now(),
-  trabajador_id  uuid references trabajadores(id),
-  sede_id        int  references sedes(id),
-  accion         text not null,
-  entidad        text not null,
-  entidad_id     uuid,
-  detalle        jsonb
+-- Pagos (requisito 4): cada fila es un comprobante. numero = N.° de comprobante.
+create table pagos (
+  id               uuid primary key default gen_random_uuid(),
+  numero           bigint generated always as identity unique,
+  prestamo_id      uuid not null references prestamos(id),
+  trabajador_id    uuid not null references trabajadores(id),
+  sede_id          int  not null references sedes(id),
+  fecha            date not null,                               -- fecha operativa del sistema
+  registrado_en    timestamptz not null default now(),
+  tipo             text not null check (tipo in ('PAGO_TOTAL','AMORTIZACION')),
+  medio            text not null check (medio in ('EFECTIVO','YAPE','TRANSFERENCIA')),
+  monto            numeric(12,2) not null check (monto > 0),
+  capital          numeric(12,2) not null,
+  interes          numeric(12,2) not null,
+  mora             numeric(12,2) not null,
+  saldo_pendiente  numeric(12,2) not null,                      -- lo que queda por pagar del préstamo
+  cuotas           jsonb not null,                              -- [{numero, capital, interes, mora}]
+  check (capital + interes + mora = monto)
 );
+create index ix_pagos_prestamo on pagos (prestamo_id);

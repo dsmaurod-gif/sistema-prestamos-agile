@@ -32,3 +32,11 @@ supabase/.temp/
 
 # Documentos de contexto locales (no se versionan)
 CONTEXTO_PROYECTO.md
+
+# Entorno local de pruebas (PostgreSQL embebido, PostgREST)
+.local/
+
+# Resultados de Playwright
+playwright-report/
+test-results/
+.features-gen/

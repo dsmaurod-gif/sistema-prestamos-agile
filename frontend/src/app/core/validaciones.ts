@@ -31,7 +31,7 @@ export function limpiarTexto(valor: string, max: number): string {
     const codigo = c.charCodeAt(0);
     return codigo < 32 || codigo === 127 ? ' ' : c;
   }).join('');
-  return sinControl.replace(/^s+/, '').slice(0, max);
+  return sinControl.replace(/^\s+/, '').slice(0, max);
 }
 
 /** Monto: solo dígitos y un punto decimal, hasta 2 decimales y 6 dígitos enteros. La coma se toma como punto. */
@@ -60,12 +60,6 @@ export function errorDni(valor: string): string | null {
   return valor && valor.length !== 8 ? 'El DNI debe tener exactamente 8 dígitos.' : null;
 }
 
-export function errorRuc(valor: string): string | null {
-  if (!valor) return null;
-  if (valor.length >= 2 && !/^(10|20)/.test(valor)) return 'El RUC debe empezar con 10 o 20.';
-  return valor.length !== 11 ? 'El RUC debe tener exactamente 11 dígitos.' : null;
-}
-
 export function errorTelefono(valor: string): string | null {
   if (!valor) return null;
   if (!valor.startsWith('9')) return 'El teléfono debe empezar con 9.';
@@ -80,15 +74,16 @@ export function correoValido(valor: string): boolean {
   return CORREO.test(valor);
 }
 
-/** Fecha de hoy del navegador como 'AAAA-MM-DD' (sin pasar por UTC, para no correr el día). */
-export function hoyISO(): string {
-  const ahora = new Date();
-  const mes = String(ahora.getMonth() + 1).padStart(2, '0');
-  const dia = String(ahora.getDate()).padStart(2, '0');
-  return `${ahora.getFullYear()}-${mes}-${dia}`;
-}
-
-/** Suma años a una fecha 'AAAA-MM-DD'. */
-export function sumarAnios(fecha: string, anios: number): string {
-  return `${Number(fecha.slice(0, 4)) + anios}${fecha.slice(4)}`;
+/**
+ * Quita las tildes y diéresis (á, é, í, ó, ú, ü) para comparar nombres sin importar cómo se escribieron.
+ * La ñ se conserva: es otra letra ("PEÑA" no es "PENA").
+ */
+export function sinTildes(valor: string): string {
+  return valor
+    .replace(/ñ/g, '')
+    .replace(/Ñ/g, '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(//g, 'ñ')
+    .replace(//g, 'Ñ');
 }

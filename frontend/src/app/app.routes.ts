@@ -13,7 +13,12 @@ export const routes: Routes = [
     component: Layout,
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'clientes' },
+      { path: '', pathMatch: 'full', redirectTo: 'inicio' },
+      {
+        path: 'inicio',
+        title: 'Inicio',
+        loadComponent: () => import('./pages/inicio').then((m) => m.Inicio),
+      },
       {
         path: 'clientes',
         title: 'Clientes',
@@ -35,12 +40,6 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/prestamos').then((m) => m.Prestamos),
       },
       {
-        path: 'reportes',
-        title: 'Reportes',
-        canActivate: [rolGuard('ADMIN')],
-        loadComponent: () => import('./pages/reportes').then((m) => m.Reportes),
-      },
-      {
         path: 'demo',
         title: 'Modo demostración',
         canActivate: [rolGuard('ADMIN')],
@@ -48,5 +47,5 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '**', redirectTo: 'clientes' },
+  { path: '**', redirectTo: 'inicio' },
 ];

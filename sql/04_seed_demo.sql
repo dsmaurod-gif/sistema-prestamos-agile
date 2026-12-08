@@ -5,15 +5,17 @@
 -- =====================================================================
 
 -- Reinicio: borra datos de clientes/préstamos (conserva sedes, parámetros y trabajadores)
-truncate bitacora, cuotas, prestamos, clientes restart identity cascade;
+truncate pagos, cuotas, prestamos, clientes restart identity cascade;
 
 create or replace function sp_demo_cliente(p_dni text, p_nombres text, p_apellidos text, p_ciudad text)
 returns uuid language plpgsql as $$
-declare v_t uuid; v_id uuid;
+declare v_t trabajadores%rowtype; v_id uuid;
 begin
-  select t.id into v_t from trabajadores t join sedes s on s.id = t.sede_id
+  select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
    where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
-  v_id := fn_registrar_cliente('DNI', p_dni, p_nombres, p_apellidos, '999000111', null, true, v_t, date '2035-12-31');
+  insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, sede_registro_id, creado_por)
+  values (p_dni, date '2035-12-31', p_nombres, p_apellidos, '999000111', v_t.sede_id, v_t.id)
+  returning id into v_id;
   return v_id;
 end $$;
 
@@ -25,13 +27,14 @@ declare v_t trabajadores%rowtype; v_id uuid; v_f date := fn_fecha_hoy() - p_dias
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
    where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
-  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, metodo_cuota, fecha_desembolso)
-  values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), fn_param_txt('metodo_cuota'), v_f)
+  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
+  values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), v_f)
   returning id into v_id;
-  insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo, estado, fecha_pago)
+  insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo, estado, fecha_pago, pagado)
   select v_id, g.numero, g.fecha_vencimiento, g.cuota, g.capital, g.interes, g.saldo,
          case when g.numero <= p_pagadas then 'PAGADA' else 'PENDIENTE' end,
-         case when g.numero <= p_pagadas then g.fecha_vencimiento end
+         case when g.numero <= p_pagadas then g.fecha_vencimiento end,
+         case when g.numero <= p_pagadas then g.cuota else 0 end
     from fn_generar_cronograma(p_monto, p_plazo, v_f) g;
   return v_id;
 end $$;
@@ -65,6 +68,10 @@ begin
 end $$;
 
 select fn_actualizar_estados(null);
+
+-- Los ayudantes crean datos sin pasar por las reglas: no deben quedar disponibles
+drop function sp_demo_prestamo(uuid,text,numeric,int,int,int);
+drop function sp_demo_cliente(text,text,text,text);
 
 select dni, nombres || ' ' || apellidos as cliente, estado,
        fn_capital_vigente(id) as capital_vigente

@@ -1,10 +1,9 @@
 // Tipos de docs/CONTRATO_API.md. Si cambia una función SQL, se corrige aquí y en su servicio.
 
-export type Rol = 'TRABAJADOR' | 'ADMIN';
+export type Rol = 'TRABAJADOR' | 'ASESOR' | 'ADMIN';
 export type EstadoCliente = 'AL_DIA' | 'MOROSO' | 'EXTRAJUDICIAL';
 export type EstadoPrestamo = 'VIGENTE' | 'CANCELADO';
 export type EstadoCuota = 'PENDIENTE' | 'PAGADA' | 'VENCIDA';
-export type MetodoCuota = 'CUOTA_FIJA' | 'CAPITAL_CONSTANTE';
 
 /** Fecha 'AAAA-MM-DD' tal como la envía y recibe la base de datos. */
 export type FechaISO = string;
@@ -13,25 +12,20 @@ export type Uuid = string;
 // ---------- Funciones (RPC) ----------
 
 export interface RegistrarClienteParams {
-  p_tipo_documento: string;
   p_dni: string;
   p_nombres: string;
   p_apellidos: string;
   p_telefono: string;
   p_direccion: string | null;
-  p_verificado: boolean;
-  p_trabajador: Uuid;
   p_dni_caducidad: FechaISO;
-  /** RUC opcional (11 dígitos, empieza con 10 o 20); el cliente se sigue identificando por DNI. */
-  p_ruc?: string | null;
-  /** Obligatoria si se envía p_ruc. */
-  p_razon_social?: string | null;
 }
 
 export interface EvaluarPrestamoParams {
   p_cliente: Uuid;
   p_monto: number;
   p_plazo: number;
+  /** Puede ser un día pasado; nunca futuro. Sin valor = fecha del sistema. */
+  p_fecha_desembolso?: FechaISO | null;
 }
 
 export interface EvaluacionPrestamo {
@@ -51,8 +45,8 @@ export interface AprobarPrestamoParams {
   p_cliente: Uuid;
   p_monto: number;
   p_plazo: number;
-  p_trabajador: Uuid;
   p_cliente_conforme: boolean;
+  p_fecha_desembolso?: FechaISO | null;
 }
 
 export interface ClienteParams {
@@ -68,51 +62,105 @@ export interface DeudaCliente {
   vencimiento_mas_antiguo: FechaISO | null;
 }
 
-export interface ReporteMorososParams {
-  p_sede: number | null;
-}
-
-export interface FilaReporteMorosos {
-  dni: string;
-  cliente: string;
-  telefono: string;
-  estado: EstadoCliente;
-  fecha_moroso: FechaISO | null;
-  cuotas_vencidas: number;
-  dias_atraso: number;
-  deuda_vencida: number;
-  mora: number;
-  total_a_regularizar: number;
-  ultimo_pago: FechaISO | null;
-  sedes: string | null;
-}
-
-export interface ReporteSedesParams {
-  p_desde: FechaISO | null;
-  p_hasta: FechaISO | null;
-}
-
-export interface FilaReporteSedes {
-  sede: string;
-  clientes_nuevos: number;
-  prestamos_otorgados: number;
-  capital_colocado: number;
-  capital_vigente: number;
-  intereses_proyectados: number;
-  ingresos_cobrados: number;
-  clientes_morosos: number;
-  clientes_extrajudiciales: number;
-}
-
 export interface ActualizarEstadosParams {
   p_cliente: Uuid | null;
 }
 
-/** Resultado de sp_demo_reiniciar: lo que quedó cargado. */
-export interface ResumenReinicioDemo {
-  clientes: number;
-  prestamos: number;
-  cuotas: number;
+export type MedioPago = 'EFECTIVO' | 'YAPE' | 'TRANSFERENCIA';
+export type TipoPago = 'PAGO_TOTAL' | 'AMORTIZACION';
+
+export interface RegistrarPagoParams {
+  p_prestamo: Uuid;
+  p_monto: number;
+  p_medio: MedioPago;
+}
+
+/** Cuota con su mora y lo que falta pagar, calculados a la fecha del sistema (fn_cuotas_prestamo). */
+export interface CuotaCalculada {
+  id: Uuid;
+  numero: number;
+  fecha_vencimiento: FechaISO;
+  cuota: number;
+  estado: EstadoCuota;
+  pagado: number;
+  saldo_cuota: number;
+  mora: number;
+  mora_pendiente: number;
+  total_pendiente: number;
+  dias_atraso: number;
+  mora_congelada_hasta: FechaISO | null;
+}
+
+/** Comprobante de pago (fn_comprobante). */
+export interface Comprobante {
+  id: Uuid;
+  numero: number;
+  fecha: FechaISO;
+  registrado_en: string;
+  sede: string;
+  trabajador: string;
+  cliente: { nombres: string; apellidos: string; dni: string };
+  prestamo: { id: Uuid; monto: number; plazo_meses: number; fecha_desembolso: FechaISO };
+  tipo: TipoPago;
+  medio: MedioPago;
+  monto: number;
+  capital: number;
+  interes: number;
+  mora: number;
+  saldo_pendiente: number;
+  cancelado: boolean;
+  cuotas: { numero: number; capital: number; interes: number; mora: number }[];
+}
+
+export type ColorCartera = 'ROJO' | 'AMARILLO' | 'VERDE' | 'NEUTRO';
+
+/** Fila de la pantalla principal (fn_cartera_inicio). */
+export interface FilaCartera {
+  bloque: 'MES' | 'MOROSO';
+  color: ColorCartera;
+  prestamo_id: Uuid;
+  cliente_id: Uuid;
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  sede_id: number;
+  sede: string;
+  cuota_numero: number;
+  fecha_vencimiento: FechaISO;
+  dias_atraso: number;
+  monto_exigible: number;
+}
+
+export interface CarteraParams {
+  p_sede?: number | null;
+  p_todas?: boolean;
+}
+
+export type EstadoCartera = 'VIGENTE' | 'MOROSO' | 'PAGADO' | 'JUDICIAL';
+
+export interface BuscarPrestamosParams {
+  p_cliente?: Uuid | null;
+  p_estado?: EstadoCartera | null;
+  p_sede?: number | null;
+  p_tipo_fecha?: 'DESEMBOLSO' | 'VENCIMIENTO';
+  p_desde?: FechaISO | null;
+  p_hasta?: FechaISO | null;
+  p_limite?: number;
+}
+
+/** Fila del historial /prestamos (fn_buscar_prestamos). */
+export interface PrestamoHistorial {
+  id: Uuid;
+  cliente_id: Uuid;
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  sede_id: number;
+  sede: string;
+  monto: number;
+  plazo_meses: number;
+  fecha_desembolso: FechaISO;
+  estado: EstadoCartera;
 }
 
 /** Cada función del contrato con sus parámetros y su respuesta. */
@@ -121,24 +169,19 @@ export interface FuncionesRpc {
   fn_evaluar_prestamo: { params: EvaluarPrestamoParams; respuesta: EvaluacionPrestamo };
   fn_aprobar_prestamo: { params: AprobarPrestamoParams; respuesta: Uuid };
   fn_deuda_cliente: { params: ClienteParams; respuesta: DeudaCliente[] };
-  fn_reporte_morosos: { params: ReporteMorososParams; respuesta: FilaReporteMorosos[] };
-  fn_reporte_sedes: { params: ReporteSedesParams; respuesta: FilaReporteSedes[] };
   fn_actualizar_estados: { params: ActualizarEstadosParams; respuesta: null };
   fn_capital_vigente: { params: ClienteParams; respuesta: number };
-  /** Solo ADMIN: reinicia los datos de demostración (sql/09_demo_reiniciar.sql). */
-  sp_demo_reiniciar: { params: Record<string, never>; respuesta: ResumenReinicioDemo };
+  /** Fecha operativa del sistema (America/Lima o la fecha simulada). */
+  fn_fecha_hoy: { params: Record<string, never>; respuesta: FechaISO };
+  /** Solo ADMIN: fija la fecha simulada ('' = fecha real) y devuelve el valor guardado. */
+  fn_fijar_fecha_referencia: { params: { p_fecha: string }; respuesta: string };
+  fn_cuotas_prestamo: { params: { p_prestamo: Uuid }; respuesta: CuotaCalculada[] };
+  /** Registra el pago (prelación: deuda más antigua primero) y devuelve el id del pago. */
+  fn_registrar_pago: { params: RegistrarPagoParams; respuesta: Uuid };
+  fn_comprobante: { params: { p_pago: Uuid }; respuesta: Comprobante };
+  fn_cartera_inicio: { params: CarteraParams; respuesta: FilaCartera[] };
+  fn_buscar_prestamos: { params: BuscarPrestamosParams; respuesta: PrestamoHistorial[] };
 }
-
-// ---------- Edge Function consultar-dni ----------
-
-/** Respuesta de consultar-dni cuando el servicio responde (200). */
-export type RespuestaConsultaDni =
-  { existe: true; nombres: string; apellidos: string } | { existe: false };
-
-/** Respuesta de consultar-ruc cuando el servicio responde (200). */
-export type RespuestaConsultaRuc =
-  | { existe: true; ruc: string; razon_social: string; estado: string; condicion: string }
-  | { existe: false };
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------
 
@@ -164,13 +207,10 @@ export interface Cliente {
   apellidos: string;
   telefono: string;
   direccion: string | null;
-  nombre_verificado: boolean;
   estado: EstadoCliente;
   fecha_moroso: FechaISO | null;
   fecha_extrajudicial: FechaISO | null;
   sede_registro_id: number;
-  ruc: string | null;
-  razon_social: string | null;
 }
 
 export interface Cuota {
@@ -194,7 +234,6 @@ export interface Prestamo {
   monto: number;
   plazo_meses: number;
   tea: number;
-  metodo_cuota: MetodoCuota;
   fecha_desembolso: FechaISO;
   estado: EstadoPrestamo;
 }
@@ -207,33 +246,8 @@ export interface PrestamoDetalle extends PrestamoConCuotas {
   clientes: Cliente;
 }
 
-/** Préstamo con su cliente y la sede, para el listado (HU-10). */
-export interface PrestamoListado extends Prestamo {
-  clientes: Cliente;
-  sedes: Pick<Sede, 'nombre'> | null;
-}
-
-export interface RegistroBitacora {
-  fecha: string;
-  accion: string;
-  entidad: string;
-  entidad_id: Uuid | null;
-  detalle: Record<string, unknown> | null;
-  trabajador_id: Uuid | null;
-  sede_id: number | null;
-}
-
-/** Fila de la bitácora con el nombre de la trabajadora y de la sede (HU-16). */
-export interface RegistroBitacoraDetallado extends RegistroBitacora {
-  trabajadores: { nombre: string } | null;
-  sedes: Pick<Sede, 'nombre'> | null;
-}
-
 export interface Parametro {
   clave: string;
   valor: string;
   nota: string | null;
 }
-
-/** Parámetros que el administrador puede cambiar desde el modo demostración. */
-export type ParametroEditable = 'metodo_cuota' | 'mora_modalidad' | 'liberacion_cupo';

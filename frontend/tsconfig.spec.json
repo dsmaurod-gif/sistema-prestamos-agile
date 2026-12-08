@@ -1,0 +1,8 @@
+/* Configuración de TypeScript para las pruebas unitarias (ng test con Vitest). */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vitest/globals"]
+  },
+  "include": ["src/**/*.spec.ts", "src/**/*.d.ts"]
+}

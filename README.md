@@ -1,60 +1,88 @@
 # Sistema de Gestión de Préstamos (MVP) — Agile Development
 
-Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Uso exclusivo de trabajadores y administradores.
+Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo usan trabajadores, asesores y administradores.
 
-## Estructura del repositorio
+**Stack:** Angular 22 + Tailwind CSS 4 (frontend) · Supabase: PostgreSQL con las reglas de negocio en funciones PL/pgSQL, expuestas por PostgREST, y Supabase Auth.
+
+## Pantallas
+
+| Ruta | Qué hace |
+|---|---|
+| `/inicio` | Cartera de la sede en dos bloques: préstamos que vencen este mes y morosos, con color por vencimiento y cobro directo. El asesor puede elegir otra sede o todas. "Ver más" lleva a `/prestamos` |
+| `/prestamos` | Historial con filtros (cliente, estado vigente/moroso/pagado/judicial, sede, rango de fechas), detalle, registro de pagos con comprobante imprimible y contrato |
+| `/prestamos/nuevo` | Evaluación y aprobación (admite fecha de desembolso pasada) |
+| `/clientes`, `/clientes/:id` | Búsqueda, registro y ficha del cliente |
+| `/demo` | Solo ADMIN: fecha simulada |
+
+## Estructura
 
 ```
-/docs                Requerimientos, HU y criterios, plan, contrato de API
-/sql                 Scripts de base de datos (01..08, más 04b y 05b), se ejecutan en orden
-/supabase/functions  Edge Functions (consultar-dni, consultar-ruc)
-/scripts             Verificación del entorno y configuración del frontend (Node)
-/frontend            Aplicación web (Angular + Tailwind CSS)
+/docs       HU y criterios (03), especificación de cartera, mora y pagos (04), contrato de API
+/sql        01_schema, 02_funciones, 03_seed_base, 04_seed_demo, 05_vincular_auth (en ese orden); 06 migra bases v1.3
+/scripts    Configuración del frontend y despliegue local (scripts/local)
+/tests      db (integración con PGlite), api (permisos vía PostgREST), e2e (Gherkin + Playwright)
+/frontend   Aplicación Angular
   src/app/core         Cliente de Supabase, tipos del contrato, guardias y formato
-  src/app/services     Única capa que llama a Supabase (auth, clientes, préstamos, reportes, demo)
-  src/app/pages        Una página por pantalla (indica las HU que implementa)
-  src/app/components   Layout con menú por rol y aviso reutilizable
+  src/app/services     Única capa que llama a Supabase
+  src/app/pages        Una página por pantalla
+  src/app/components   Layout, aviso, registro de pago, comprobante y contrato
 ```
 
-## Empezar (cada integrante)
+## Base de datos (Supabase)
 
-1. Clonar el repositorio y cambiar a `develop`:
-   ```bash
-   git clone <URL-DEL-REPO> && cd <carpeta> && git checkout develop
-   ```
-2. Copiar `.env.example` a `.env` (en la raíz) y completar con los valores que te pasa el integrador (A). El mismo `.env` sirve para los scripts y para el frontend.
-3. Instalar dependencias y verificar el entorno:
-   ```bash
-   npm install
-   npm run verificar        # debe terminar sin ❌
-   cd frontend && npm install
-   ```
-4. Arrancar en modo desarrollo (desde `frontend/`): `npm start` y abrir http://localhost:4200
-5. Antes de abrir un PR (desde `frontend/`): `npm run lint` y `npm run build`.
-6. Iniciar sesión con uno de los usuarios de prueba (te los pasa A por privado).
-7. Leer **`CONTRIBUTING.md`** (ramas y Pull Requests) y **`docs/CONTRATO_API.md`** (qué se puede llamar) antes de escribir código.
+En una base nueva, ejecutar en el SQL Editor: `01_schema.sql`, `02_funciones.sql`, `03_seed_base.sql`, opcionalmente `04_seed_demo.sql` (datos de ejemplo) y, tras crear los usuarios en Authentication, `05_vincular_auth.sql`.
+Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo` y `admin@prestamos.demo`.
 
-> `npm start` y `npm run build` generan `frontend/src/environments/environment.ts` a partir del `.env` (ese archivo no se sube a git).
+> **Base ya desplegada con la v1.3** (bitácora, RUC, sin tabla `pagos`): ejecutar una vez `06_migrar_desde_v1_3.sql`, luego `02_funciones.sql` y, tras crear el usuario del asesor, `05_vincular_auth.sql`. Conserva clientes, préstamos y cuotas.
+
+## Desarrollo
+
+1. Copiar `.env.example` a `.env` (en la raíz) con la URL y la llave **pública** de Supabase.
+2. `npm install` (raíz) y `npm --prefix frontend install`.
+3. `npm --prefix frontend start` y abrir http://localhost:4200. Genera `frontend/src/environments/environment.ts` a partir del `.env` (no se sube a git).
+4. Antes de un PR: `npm --prefix frontend run lint`, `npm --prefix frontend run build` y las pruebas.
+
+### Entorno local sin Supabase ni Docker
+
+`npm run local` levanta PostgreSQL embebido (puerto 54429), PostgREST (54422, se descarga a `.local/`) y una pasarela en http://127.0.0.1:54421 que emula Supabase Auth y la API REST. Carga los scripts y los datos de ejemplo; la contraseña de todos los usuarios es `Demo1234!`. Para usarlo con el frontend, en otra terminal (la llave pública la imprime `npm run local`):
+
+```bash
+SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_PUBLISHABLE_KEY=<llave pública> npm --prefix frontend start
+```
+
+## Pruebas
+
+| Comando | Tipo | Herramientas |
+|---|---|---|
+| `npm run test:db` | Integración de la BD: cronograma, estados, mora, préstamos, pagos, cartera, historial | Vitest + PGlite |
+| `npm --prefix frontend test` | Unitarias del frontend | Vitest + jsdom (`@angular/build:unit-test`) |
+| `npm run test:api` | Permisos reales a través de PostgREST (levanta el entorno local) | Vitest |
+| `npm run test:e2e` | Comportamiento de usuario en el navegador (`tests/e2e/features/*.feature`, en español) | Playwright + playwright-bdd |
+
+La primera vez: `npx playwright install chromium`.
+
+### Contra Supabase real (Docker)
+
+Para probar con los servicios reales de Supabase (Auth, PostgREST y PostgreSQL) en lugar del entorno emulado:
+
+```bash
+npx supabase start              # Supabase local en Docker (puertos 5532x, ver supabase/config.jsonc)
+npm run supabase:preparar       # reinicia la base, ejecuta sql/01-05 y crea los usuarios en Auth
+npm run test:api:supabase
+npm run test:e2e:supabase
+npx supabase stop               # al terminar
+```
 
 ## Despliegue en Vercel
 
-El frontend es una SPA de Angular; la salida de `npm run build` queda en `frontend/dist/frontend/browser` y `frontend/vercel.json` ya define el comando, la carpeta y la reescritura de rutas hacia `index.html`.
-
-1. En Vercel: **Add New → Project** e importa el repositorio de GitHub (rama de producción: `main`).
-2. **Root Directory:** `frontend`.
-3. **Build Command:** `npm run build` · **Output Directory:** `dist/frontend/browser` (también están en `vercel.json`).
-4. Activa **Include source files outside of the Root Directory in the Build Step** (Settings → General → Root Directory). Es obligatorio: `prebuild` ejecuta `../scripts/generar-entorno-frontend.mjs`, que está fuera de `frontend/`.
-5. **Node.js Version:** 22.x o superior (el script usa `process.loadEnvFile`).
-6. **Environment Variables** (Production y Preview): `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Solo la llave pública (`anon`/publishable), nunca la `service_role`.
-7. Deploy. Prueba el login y recarga una ruta interna (por ejemplo `/clientes`): debe seguir funcionando gracias a la reescritura.
-
-Las Edge Functions no se despliegan en Vercel: `supabase functions deploy consultar-dni` y `supabase functions deploy consultar-ruc` (el secret `PERU_API_TOKEN` vive en Supabase).
+`frontend/vercel.json` define el comando, la carpeta (`dist/frontend/browser`) y la reescritura de rutas. En Vercel: Root Directory `frontend`, activar **Include source files outside of the Root Directory** (el `prebuild` usa `../scripts`), Node 22+, y las variables `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (solo la llave pública).
 
 ## Documentos
 
 | Archivo | Para qué |
 |---|---|
-| `docs/03_entregable_requerimientos_hu_ca.md` | Historias de usuario y criterios de aceptación (lo que se prueba) |
-| `docs/02_plan_de_trabajo.md` | Reparto, calendario y guion de la demo |
+| `docs/03_entregable_requerimientos_hu_ca.md` | Historias de usuario y criterios de aceptación |
+| `docs/04_requerimientos_funcionales_clarificados.md` | Cartera, colores, mora y pagos |
+| `docs/02_plan_de_trabajo.md` | Reparto y calendario del equipo |
 | `docs/CONTRATO_API.md` | Funciones de la base de datos y cómo llamarlas |
 | `CONTRIBUTING.md` | Flujo de ramas, commits y PR |
