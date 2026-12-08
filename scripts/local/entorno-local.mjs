@@ -141,6 +141,14 @@ function iniciarPasarela(db) {
     if (req.method === 'OPTIONS') return responder(res, 204);
     const url = new URL(req.url, 'http://x');
     try {
+      // Solo en este entorno local: deja los datos de ejemplo en un estado conocido para las pruebas.
+      // { fecha: 'AAAA-MM-DD' | '' } fija la fecha del sistema antes de cargar sql/04 (sus fechas son relativas).
+      if (url.pathname === '/local/reiniciar' && req.method === 'POST') {
+        const { fecha = '' } = JSON.parse((await leerCuerpo(req)).toString() || '{}');
+        await db.query(`update parametros set valor = $1 where clave = 'fecha_referencia'`, [fecha]);
+        await db.query(readFileSync(join(RAIZ, 'sql', '04_seed_demo.sql'), 'utf8'));
+        return responder(res, 200, { ok: true, fecha });
+      }
       if (url.pathname === '/auth/v1/token') {
         const cuerpo = JSON.parse((await leerCuerpo(req)).toString() || '{}');
         if (url.searchParams.get('grant_type') === 'password') {
