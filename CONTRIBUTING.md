@@ -104,7 +104,7 @@ Responsable de la **pantalla** (A, B, C o D, según el reparto de arriba) y cóm
 | HU | Pantalla | Cobertura / casos de prueba |
 |---|---|---|
 | HU-01 Login | A | T-17 |
-| HU-02 Sedes y trabajadoras | A (sin pantalla; gestión de usuarios es Could) | Cubierta en BD (`sql/03_seed_base.sql`: 5 sedes y 1 trabajadora por sede + 1 administrador; vínculo con Auth en `sql/07_vincular_auth.sql`), verificada en QA por **B**. T-27 (solo ADMIN ve el reporte por sede) y T-21. Comprobado en Supabase el 17/10: las 5 sedes tienen al menos una trabajadora activa |
+| HU-02 Sedes y trabajadoras | A (sin pantalla; gestión de usuarios es Could) | Cubierta en BD (`sql/03_seed_base.sql`: 5 sedes y 1 trabajadora por sede + 1 administrador; vínculo con Auth en `sql/05_vincular_auth.sql`), verificada en QA por **B**. T-27 (solo ADMIN ve el reporte por sede) y T-21. Comprobado en Supabase el 17/10: las 5 sedes tienen al menos una trabajadora activa |
 | HU-03 Registrar cliente (DNI / RUC) | B | T-01, T-02, T-03, T-18, T-23, T-28, T-29 |
 | HU-04 Documentos no permitidos | B | T-04 |
 | HU-05 Buscar y ver cliente | B | T-02 |

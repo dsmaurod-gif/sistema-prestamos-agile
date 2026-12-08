@@ -1,12 +1,12 @@
 -- =====================================================================
--- 07_vincular_auth.sql  ·  Vincula los usuarios de Supabase Auth con 'trabajadores'
+-- 05_vincular_auth.sql  ·  Vincula los usuarios de Supabase Auth con 'trabajadores'
 -- Se ejecuta en el SQL Editor de Supabase. Ejecuta los bloques UNO A UNO (el editor
 -- muestra solo el resultado de la última consulta). Es re-ejecutable.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
 -- BLOQUE 1 · Diagnóstico: ¿qué usuarios existen en Auth?
--- Debe listar los 6 correos de abajo. Si sale VACÍO, aún no los has creado:
+-- Debe listar los 7 correos de abajo. Si sale VACÍO, aún no los has creado:
 --   Authentication > Users > Add user > Create new user (activar "Auto Confirm User").
 -- ---------------------------------------------------------------------
 select id, email, email_confirmed_at from auth.users order by email;
@@ -17,6 +17,7 @@ select id, email, email_confirmed_at from auth.users order by email;
 --   trabajador.chimbote@prestamos.demo   trabajador.trujillo@prestamos.demo
 --   trabajador.chiclayo@prestamos.demo   trabajador.piura@prestamos.demo
 --   trabajador.tumbes@prestamos.demo     admin@prestamos.demo
+--   asesor@prestamos.demo
 -- ---------------------------------------------------------------------
 select t.email as correo_sin_usuario_en_auth
   from trabajadores t
