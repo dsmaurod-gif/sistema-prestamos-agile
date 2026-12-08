@@ -3,10 +3,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { rest, rpc, sesion } from './cliente.mjs';
 
-let trabajador, admin;
+let trabajador, admin, asesor;
 beforeAll(async () => {
   trabajador = await sesion('trabajador.trujillo@prestamos.demo');
   admin = await sesion('admin@prestamos.demo');
+  asesor = await sesion('asesor@prestamos.demo');
 });
 
 describe('sin sesión (solo la llave pública)', () => {
@@ -71,5 +72,20 @@ describe('con sesión de trabajador', () => {
   it('solo un ADMIN puede cambiar la fecha simulada', async () => {
     expect((await rpc(trabajador, 'fn_fijar_fecha_referencia', { p_fecha: '2030-01-01' })).status).toBe(400);
     expect((await rpc(admin, 'fn_fijar_fecha_referencia', { p_fecha: '' })).status).toBe(200);
+  });
+});
+
+describe('cartera de /inicio por sede', () => {
+  it('un trabajador no puede pedir la cartera de otras sedes', async () => {
+    expect((await rpc(trabajador, 'fn_cartera_inicio', {})).status).toBe(200);
+    expect((await rpc(trabajador, 'fn_cartera_inicio', { p_todas: true })).status).toBe(400);
+  });
+
+  it('el asesor ve la cartera de todas las sedes', async () => {
+    const propia = await rpc(asesor, 'fn_cartera_inicio', {});
+    const todas = await rpc(asesor, 'fn_cartera_inicio', { p_todas: true });
+    expect(todas.status).toBe(200);
+    expect(new Set(todas.datos.map((f) => f.sede)).size).toBeGreaterThan(1);
+    expect(todas.datos.length).toBeGreaterThan(propia.datos.length);
   });
 });
