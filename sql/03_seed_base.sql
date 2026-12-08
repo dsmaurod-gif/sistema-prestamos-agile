@@ -12,14 +12,12 @@ insert into sedes (nombre, ciudad) values
 
 insert into parametros (clave, valor, nota) values
   ('tea',               '0.30',              'Tasa efectiva anual (30%) - confirmada por el profesor'),
-  ('metodo_cuota',      'CAPITAL_CONSTANTE', 'CAPITAL_CONSTANTE o CUOTA_FIJA - PENDIENTE de confirmar (ver SUP-17)'),
   ('tope_capital',      '10000',             'Tope de capital vigente por cliente (S/)'),
   ('plazo_min_meses',   '1',                 'Plazo mínimo'),
   ('plazo_max_meses',   '60',                'Plazo máximo (5 años)'),
   ('dias_entre_cuotas', '30',                'Vencimiento cada 30 días'),
   ('dias_extrajudicial','365',               'Días sin pagos como moroso para pasar a extrajudicial'),
   ('mora_diaria',       '0.01',              'Mora: 1% por día de atraso (confirmado)'),
-    ('liberacion_cupo',   'AL_CANCELAR',       'AL_CANCELAR (el préstamo se paga completo antes de liberar cupo) o CAPITAL_AMORTIZADO'),
   ('fecha_referencia',  '',                  'SOLO DEMO: fecha simulada AAAA-MM-DD. Vacío = fecha real');
 
 -- Un trabajador por sede + un administrador (correos de ejemplo)

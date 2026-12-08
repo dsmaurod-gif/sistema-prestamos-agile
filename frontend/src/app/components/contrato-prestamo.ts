@@ -13,11 +13,6 @@ import { mensajeDeError } from '../core/supabase';
 import { PrestamoContrato, PrestamosService } from '../services/prestamos.service';
 import { Aviso } from './aviso';
 
-const METODO_TEXTO: Record<string, string> = {
-  CAPITAL_CONSTANTE: 'Capital constante (amortización igual cada mes)',
-  CUOTA_FIJA: 'Cuota fija',
-};
-
 /** Suma en céntimos para que los totales no arrastren errores de coma flotante. */
 function sumar(valores: number[]): number {
   return valores.reduce((suma, v) => suma + Math.round(Number(v) * 100), 0) / 100;
@@ -110,7 +105,7 @@ function sumar(valores: number[]): number {
           <p><span class="text-slate-600">Plazo:</span> {{ p.plazo_meses }} meses</p>
           <p><span class="text-slate-600">Tasa:</span> {{ tasa() }}% TEA (tasa efectiva anual)</p>
           <p class="col-span-2">
-            <span class="text-slate-600">Método de cuota:</span> {{ metodo() }}
+            <span class="text-slate-600">Método de cuota:</span> Capital constante (amortización igual cada mes)
           </p>
         </section>
 
@@ -193,10 +188,6 @@ export class ContratoPrestamo {
   protected readonly tasa = computed(() =>
     (Math.round(Number(this.prestamo()?.tea ?? 0) * 10000) / 100).toString(),
   );
-  protected readonly metodo = computed(() => {
-    const m = this.prestamo()?.metodo_cuota ?? '';
-    return METODO_TEXTO[m] ?? m;
-  });
   protected readonly totales = computed(() => {
     const cuotas = this.prestamo()?.cuotas ?? [];
     return {

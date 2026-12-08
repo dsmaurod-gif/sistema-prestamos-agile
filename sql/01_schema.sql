@@ -54,7 +54,6 @@ create table prestamos (
   monto             numeric(12,2) not null check (monto > 0 and monto <= 10000),   -- RN-05 (doble seguro)
   plazo_meses       int  not null check (plazo_meses between 1 and 60),            -- RN-08
   tea               numeric(6,4) not null,           -- 0.3000 = 30% TEA
-  metodo_cuota      text not null check (metodo_cuota in ('CUOTA_FIJA','CAPITAL_CONSTANTE')),
   fecha_desembolso  date not null,
   estado            text not null default 'VIGENTE' check (estado in ('VIGENTE','CANCELADO')),   -- no existe anulación: el préstamo es irreversible
   creado_en         timestamptz not null default now()

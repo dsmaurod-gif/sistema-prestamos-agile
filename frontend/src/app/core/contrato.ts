@@ -4,7 +4,6 @@ export type Rol = 'TRABAJADOR' | 'ADMIN';
 export type EstadoCliente = 'AL_DIA' | 'MOROSO' | 'EXTRAJUDICIAL';
 export type EstadoPrestamo = 'VIGENTE' | 'CANCELADO';
 export type EstadoCuota = 'PENDIENTE' | 'PAGADA' | 'VENCIDA';
-export type MetodoCuota = 'CUOTA_FIJA' | 'CAPITAL_CONSTANTE';
 
 /** Fecha 'AAAA-MM-DD' tal como la envía y recibe la base de datos. */
 export type FechaISO = string;
@@ -127,7 +126,6 @@ export interface Prestamo {
   monto: number;
   plazo_meses: number;
   tea: number;
-  metodo_cuota: MetodoCuota;
   fecha_desembolso: FechaISO;
   estado: EstadoPrestamo;
 }

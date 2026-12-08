@@ -27,22 +27,19 @@ language sql stable as $$
 $$;
 
 -- ---------- Cronograma (HU-08) ----------
--- Métodos: CUOTA_FIJA (francés) o CAPITAL_CONSTANTE. TEM = (1+TEA)^(dias/360)-1
--- La última cuota absorbe el redondeo: el saldo final es exactamente 0.00
-create or replace function fn_generar_cronograma(
-  p_monto numeric, p_plazo int, p_fecha_desembolso date,
-  p_tea numeric default null, p_metodo text default null, p_dias int default null)
+-- Capital constante: la amortización es igual cada mes y el interés se cobra sobre el saldo.
+-- TEM = (1+TEA)^(dias/360)-1. El capital acumulado se redondea por tramos (round(M*k/n) - round(M*(k-1)/n)),
+-- así suma exactamente el monto y el saldo final es 0.00.
+drop function if exists fn_generar_cronograma(numeric,int,date,numeric,text,int);
+create or replace function fn_generar_cronograma(p_monto numeric, p_plazo int, p_fecha_desembolso date)
 returns table (numero int, fecha_vencimiento date, cuota numeric,
                capital numeric, interes numeric, saldo numeric)
 language plpgsql stable as $$
 declare
-  v_tea    numeric := coalesce(p_tea,    fn_param_num('tea'));
-  v_metodo text    := coalesce(p_metodo, fn_param_txt('metodo_cuota'));
-  v_dias   int     := coalesce(p_dias,   fn_param_num('dias_entre_cuotas')::int);
-  v_tem    numeric := power(1 + v_tea, v_dias / 360.0) - 1;
-  v_cuota_fija numeric;
-  v_saldo  numeric := p_monto;
-  k int; v_int numeric; v_cap numeric; v_cuo numeric;
+  v_dias  int     := fn_param_num('dias_entre_cuotas')::int;
+  v_tem   numeric := power(1 + fn_param_num('tea'), v_dias / 360.0) - 1;
+  v_saldo numeric := p_monto;
+  k int; v_int numeric; v_cap numeric;
 begin
   if p_monto is null or p_monto <= 0 then
     raise exception 'El monto debe ser mayor a 0.';
@@ -50,47 +47,23 @@ begin
   if p_plazo is null or p_plazo < fn_param_num('plazo_min_meses') or p_plazo > fn_param_num('plazo_max_meses') then
     raise exception 'El plazo debe ser de % a % meses.', fn_param_num('plazo_min_meses'), fn_param_num('plazo_max_meses');
   end if;
-  if v_metodo not in ('CUOTA_FIJA','CAPITAL_CONSTANTE') then
-    raise exception 'Método de cuota no válido: %', v_metodo;
-  end if;
-
-  if v_metodo = 'CUOTA_FIJA' then
-    v_cuota_fija := round(p_monto * v_tem / (1 - power(1 + v_tem, -p_plazo)), 2);
-  end if;
 
   for k in 1 .. p_plazo loop
     v_int := round(v_saldo * v_tem, 2);
-    if k = p_plazo then
-      v_cap := v_saldo;  v_cuo := v_cap + v_int;
-    elsif v_metodo = 'CUOTA_FIJA' then
-      v_cuo := v_cuota_fija;  v_cap := v_cuo - v_int;
-    else
-      -- capital acumulado exacto: round(M*k/n) - round(M*(k-1)/n) (suma M y no se pasa nunca)
-      v_cap := round(p_monto * k / p_plazo, 2) - round(p_monto * (k - 1) / p_plazo, 2);
-      v_cuo := v_cap + v_int;
-    end if;
+    v_cap := round(p_monto * k / p_plazo, 2) - round(p_monto * (k - 1) / p_plazo, 2);
     v_saldo := v_saldo - v_cap;
-
     numero := k;
     fecha_vencimiento := p_fecha_desembolso + (v_dias * k);
-    cuota := v_cuo;  capital := v_cap;  interes := v_int;  saldo := v_saldo;
+    cuota := v_cap + v_int;  capital := v_cap;  interes := v_int;  saldo := v_saldo;
     return next;
   end loop;
 end $$;
 
--- ---------- Capital vigente (RN-05/06/07) ----------
--- Capital vigente = suma del capital de las cuotas NO pagadas de préstamos vigentes.
+-- ---------- Capital vigente (tope por cliente) ----------
+-- El cupo solo se libera al cancelar el préstamo completo: capital vigente = suma de montos de préstamos VIGENTE.
 create or replace function fn_capital_vigente(p_cliente uuid) returns numeric
 language sql stable as $$
-  select case
-    -- Modo AL_CANCELAR: el cupo solo se libera al pagar el préstamo completo (pendiente de confirmar)
-    when fn_param_txt('liberacion_cupo') = 'AL_CANCELAR'
-      then coalesce((select sum(p.monto) from prestamos p
-                      where p.cliente_id = p_cliente and p.estado = 'VIGENTE'), 0)
-    -- Modo CAPITAL_AMORTIZADO: se libera el capital de las cuotas ya pagadas
-    else coalesce((select sum(c.capital) from cuotas c join prestamos p on p.id = c.prestamo_id
-                    where p.cliente_id = p_cliente and p.estado = 'VIGENTE' and c.estado <> 'PAGADA'), 0)
-  end
+  select coalesce(sum(p.monto), 0) from prestamos p where p.cliente_id = p_cliente and p.estado = 'VIGENTE'
 $$;
 
 -- ---------- Estados: Moroso / Extrajudicial (RN-18, RN-20) ----------
@@ -296,9 +269,9 @@ begin
       (select string_agg(m, ' | ') from jsonb_array_elements_text(v_eval->'motivos') m);
   end if;
 
-  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, metodo_cuota, fecha_desembolso)
+  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
   values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo,
-          fn_param_num('tea'), fn_param_txt('metodo_cuota'), v_hoy)
+          fn_param_num('tea'), v_hoy)
   returning id into v_id;
 
   insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo)
@@ -315,7 +288,7 @@ drop function if exists tg_cliente_inmutable();
 create or replace function tg_prestamo_inmutable() returns trigger language plpgsql as $$
 begin
   if new.monto <> old.monto or new.plazo_meses <> old.plazo_meses or new.tea <> old.tea
-     or new.metodo_cuota <> old.metodo_cuota or new.fecha_desembolso <> old.fecha_desembolso
+     or new.fecha_desembolso <> old.fecha_desembolso
      or new.cliente_id <> old.cliente_id then
     raise exception 'Un préstamo aprobado no puede modificarse (monto, plazo, tasa o fechas).';
   end if;

@@ -25,8 +25,8 @@ declare v_t trabajadores%rowtype; v_id uuid; v_f date := fn_fecha_hoy() - p_dias
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
    where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
-  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, metodo_cuota, fecha_desembolso)
-  values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), fn_param_txt('metodo_cuota'), v_f)
+  insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
+  values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), v_f)
   returning id into v_id;
   insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo, estado, fecha_pago)
   select v_id, g.numero, g.fecha_vencimiento, g.cuota, g.capital, g.interes, g.saldo,
