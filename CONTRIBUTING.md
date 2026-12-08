@@ -54,10 +54,11 @@ Tipos: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 
 ## 5. Base de datos (regla de oro)
 
-- **Nadie modifica tablas ni funciones desde el panel de Supabase.** Todo cambio de base va como archivo en `/sql` con número siguiente (`09_...sql`; el último es el 08), en un PR.
-- **Solo A ejecuta los `.sql` en Supabase** y avisa al grupo: "BD actualizada a 09". Orden en una base nueva: 01, 02, 03, **08**, 04, 04b. Si se vuelve a ejecutar 02, ejecutar 08 después.
+- **Nadie modifica tablas ni funciones desde el panel de Supabase.** Todo cambio de base va en `/sql` dentro de un PR: cada tabla o función se define **una sola vez** (`02_funciones.sql` es re-ejecutable).
+- **Solo A ejecuta los `.sql` en Supabase** y avisa al grupo. Orden en una base nueva: 01, 02, 03, 04 (datos de ejemplo, opcional) y 05 (vínculo con Auth).
 - Si necesitas un cambio en la BD, abre un *issue* "BD: ..." describiendo qué necesitas; no lo hagas tú.
-- Los datos de prueba se reinician con `sql/04_seed_demo.sql` y luego `sql/04b_demo_cupo_liberado.sql` (avisar antes: borran los clientes). Las pruebas de reglas v1.3 son `sql/05b_pruebas_al_cancelar.sql`; ejecutar 04 y 04b después.
+- Cada cambio de reglas lleva su prueba en `tests/db` (`npm run test:db`); los permisos se prueban con `npm run test:api` y los flujos de usuario con `npm run test:e2e`.
+- Los datos de prueba se reinician con `sql/04_seed_demo.sql` (avisar antes: borra clientes, préstamos y pagos).
 
 ## 6. Qué NO se sube nunca
 
@@ -86,40 +87,28 @@ Tipos: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 - Un bloqueo de más de 30 minutos se avisa **en el momento** en el grupo.
 - Al mergear: mensaje al grupo con la HU y la rama.
 
-## 10. Reparto y servicios por historia (v1.3)
+## 10. Servicios y cobertura por requisito
 
-| Quién | Historias | Servicios que usa (en `frontend/src/app/services/`) |
+| Servicio (`frontend/src/app/services/`) | Uso |
+|---|---|
+| `AuthService` | Sesión y rol (`esAdmin`, `esAsesor`) |
+| `ClientesService` | Registrar, buscar y ver clientes, deuda y capital vigente |
+| `PrestamosService` | Evaluar, aprobar, detalle, cartera de `/inicio` e historial |
+| `PagosService` | Deuda calculada, registro de pagos y comprobante |
+| `DemoService` | Fecha simulada (solo ADMIN) |
+
+Los tipos viven en `core/contrato.ts` (ver `docs/CONTRATO_API.md`).
+
+| Requisito | Dónde | Pruebas |
 |---|---|---|
-| **A** | HU-01, HU-02, HU-T1, Edge Functions, despliegue, RLS | `AuthService`, `DemoService` |
-| **B** | HU-03 (selector DNI / RUC), HU-04, HU-05, HU-23 (vista) | `ClientesService.consultarDni / consultarRuc / registrar / buscar / obtener / deuda / capitalVigente` |
-| **C** | HU-06, HU-07, HU-08, HU-10 | `PrestamosService.evaluar / aprobar / obtener / listarPorCliente / listar` |
-| **D** | HU-09, HU-15, HU-16, HU-17 | `PrestamosService.obtener` (contrato), `ReportesService.morosos / porSede / sedes / listarBitacora` |
-
-Cada quien trabaja solo en su página de `pages/`; los tipos viven en `core/contrato.ts` y cualquier cambio de firma lo coordina A.
-
-### Cobertura por historia
-
-Responsable de la **pantalla** (A, B, C o D, según el reparto de arriba) y cómo se cubre cada historia. Los T-xx están en `docs/02_plan_de_trabajo.md` §7. Los pares de QA son una propuesta: quien verifica no es quien construyó.
-
-| HU | Pantalla | Cobertura / casos de prueba |
-|---|---|---|
-| HU-01 Login | A | T-17 |
-| HU-02 Sedes y trabajadoras | A (sin pantalla; gestión de usuarios es Could) | Cubierta en BD (`sql/03_seed_base.sql`: 5 sedes y 1 trabajadora por sede + 1 administrador; vínculo con Auth en `sql/05_vincular_auth.sql`), verificada en QA por **B**. T-27 (solo ADMIN ve el reporte por sede) y T-21. Comprobado en Supabase el 17/10: las 5 sedes tienen al menos una trabajadora activa |
-| HU-03 Registrar cliente (DNI / RUC) | B | T-01, T-02, T-03, T-18, T-23, T-28, T-29 |
-| HU-04 Documentos no permitidos | B | T-04 |
-| HU-05 Buscar y ver cliente | B | T-02 |
-| HU-06 Evaluar solicitud | C | T-05, T-06, T-07, T-09, T-16 |
-| HU-07 Aprobar préstamo | C | T-15, T-24 |
-| HU-08 Cronograma | C | T-10, T-11 |
-| HU-09 Contrato imprimible | D | T-19 |
-| HU-10 Listar préstamos | C | — (ver detalle y cronograma en pantalla) |
-| HU-11 Límite global y liberación de cupo | C (informe y ficha muestran capital vigente y disponible) | Cubierta en BD (`fn_capital_vigente` en `sql/02_funciones.sql`, modo `AL_CANCELAR` fijado en `sql/08_ajustes_v1_3.sql`), verificada en QA por **C**. T-05, T-06, T-07, T-08, T-22, T-26, T-32 |
-| HU-12 Moroso automático | A (botón en el panel de demostración) | Cubierta en BD (`fn_actualizar_estados`, `sql/02_funciones.sql`), verificada en QA por **D**. T-13. El recálculo es al consultar o con el botón; no hay tarea programada |
-| HU-13 Bloqueo de nuevos préstamos | C (mensaje en evaluación y aprobación) | Cubierta en BD (`fn_evaluar_prestamo_calc` y `fn_aprobar_prestamo`, `sql/08_ajustes_v1_3.sql`), verificada en QA por **B**. T-12 |
-| HU-14 Extrajudicial automático | D (aparece en el reporte de morosos) | Cubierta en BD (`fn_actualizar_estados`, `sql/02_funciones.sql`), verificada en QA por **D**. T-14 |
-| HU-15 Reporte de morosos | D | T-12, T-14 (cliente en la lista) |
-| HU-16 Auditoría | D (pantalla de bitácora) | T-30, T-31 |
-| HU-17 Reporte por sede | D | T-21, T-27 |
-| HU-23 Mora por día | B (vista en la ficha) | T-25 |
-| HU-T1 Modo demostración | A | T-13, T-14, T-20 |
-
+| HU-01 Login | `/login` | `tests/e2e/features/sesion.feature` |
+| HU-02 Sedes, trabajadores y asesor | `sql/03_seed_base.sql`, `sql/05_vincular_auth.sql` | `tests/api`, `tests/e2e/features/inicio.feature` |
+| HU-03 a HU-05 Clientes | `/clientes`, `/clientes/:id` | `tests/e2e/features/clientes-y-prestamos.feature` |
+| HU-06 a HU-08 Evaluar, aprobar (fecha pasada) y cronograma | `/prestamos/nuevo` | `tests/db/prestamos`, `tests/db/cronograma`, E2E |
+| HU-09 Contrato imprimible | Detalle en `/prestamos` | E2E |
+| HU-10 / Req. 1.4 Historial con filtros | `/prestamos` | `tests/db/historial`, `tests/e2e/features/historial.feature` |
+| HU-11 a HU-14 Cupo, moroso, bloqueo, extrajudicial | BD | `tests/db/estados`, `tests/db/prestamos` |
+| Req. 1-2 Pantalla principal y colores | `/inicio` | `tests/db/cartera`, `tests/e2e/features/inicio.feature` |
+| HU-23 / Req. 3 Mora 1% diario, congelamiento y reactivación | BD | `tests/db/mora`, `tests/db/pagos` |
+| Req. 4 Pagos y comprobante | Detalle en `/prestamos` y `/inicio` | `tests/db/pagos`, `tests/e2e/features/pagos.feature` |
+| HU-T1 Modo demostración | `/demo` | — |
