@@ -6,7 +6,6 @@ import {
   limpiarTelefono,
   limpiarTexto,
   soloDigitos,
-  sumarAnios,
 } from './validaciones';
 
 describe('validaciones de formularios', () => {
@@ -39,9 +38,5 @@ describe('validaciones de formularios', () => {
     expect(errorDni('12345678')).toBeNull();
     expect(errorTelefono('812345678')).toMatch(/empezar con 9/);
     expect(errorTelefono('912345678')).toBeNull();
-  });
-
-  it('sumarAnios', () => {
-    expect(sumarAnios('2026-02-10', 10)).toBe('2036-02-10');
   });
 });

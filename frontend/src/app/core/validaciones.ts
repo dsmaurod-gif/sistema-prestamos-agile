@@ -60,12 +60,6 @@ export function errorDni(valor: string): string | null {
   return valor && valor.length !== 8 ? 'El DNI debe tener exactamente 8 dígitos.' : null;
 }
 
-export function errorRuc(valor: string): string | null {
-  if (!valor) return null;
-  if (valor.length >= 2 && !/^(10|20)/.test(valor)) return 'El RUC debe empezar con 10 o 20.';
-  return valor.length !== 11 ? 'El RUC debe tener exactamente 11 dígitos.' : null;
-}
-
 export function errorTelefono(valor: string): string | null {
   if (!valor) return null;
   if (!valor.startsWith('9')) return 'El teléfono debe empezar con 9.';
@@ -78,17 +72,4 @@ export function telefonoValido(valor: string): boolean {
 
 export function correoValido(valor: string): boolean {
   return CORREO.test(valor);
-}
-
-/** Fecha de hoy del navegador como 'AAAA-MM-DD' (sin pasar por UTC, para no correr el día). */
-export function hoyISO(): string {
-  const ahora = new Date();
-  const mes = String(ahora.getMonth() + 1).padStart(2, '0');
-  const dia = String(ahora.getDate()).padStart(2, '0');
-  return `${ahora.getFullYear()}-${mes}-${dia}`;
-}
-
-/** Suma años a una fecha 'AAAA-MM-DD'. */
-export function sumarAnios(fecha: string, anios: number): string {
-  return `${Number(fecha.slice(0, 4)) + anios}${fecha.slice(4)}`;
 }
