@@ -65,4 +65,13 @@ describe('evaluar y aprobar préstamo', () => {
     expect(vencidas).toBe(2); // vencían el 01/05 y el 31/05
     expect(await valor(db, `select estado from clientes where id = $1`, [c])).toBe('MOROSO');
   });
+
+  it('las cuotas que ya vencieron al registrarlo cobran mora desde su vencimiento (decisión 08/12/2026)', async () => {
+    const c = await nuevoCliente(db);
+    const p = await valor(db, `select fn_aprobar_prestamo($1, 900, 3, true, date '2026-04-01')`, [c]);
+    // Cuota 1 vence el 01/05: al 15/06 lleva 45 días de atraso -> 45% de su monto
+    const c1 = await uno(db, `select cuota, mora, dias_atraso from fn_cuotas_prestamo($1) where numero = 1`, [p]);
+    expect(c1.dias_atraso).toBe(45);
+    expect(Number(c1.mora)).toBe(Math.round(Number(c1.cuota) * 0.45 * 100) / 100);
+  });
 });
