@@ -11,8 +11,10 @@ try {
   if (e.code !== 'ENOENT') throw e;
 }
 
-const url = process.env.SUPABASE_URL;
-const llave = process.env.SUPABASE_PUBLISHABLE_KEY;
+// Con --pruebas (ng test) se aceptan valores de relleno: las pruebas unitarias no llaman a Supabase.
+const pruebas = process.argv.includes('--pruebas');
+const url = process.env.SUPABASE_URL ?? (pruebas ? 'http://127.0.0.1:54321' : undefined);
+const llave = process.env.SUPABASE_PUBLISHABLE_KEY ?? (pruebas ? 'llave-de-pruebas' : undefined);
 
 function salirConError(mensaje) {
   console.error(`❌ ${mensaje}`);
