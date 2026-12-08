@@ -31,7 +31,7 @@ export function limpiarTexto(valor: string, max: number): string {
     const codigo = c.charCodeAt(0);
     return codigo < 32 || codigo === 127 ? ' ' : c;
   }).join('');
-  return sinControl.replace(/^s+/, '').slice(0, max);
+  return sinControl.replace(/^\s+/, '').slice(0, max);
 }
 
 /** Monto: solo dígitos y un punto decimal, hasta 2 decimales y 6 dígitos enteros. La coma se toma como punto. */
