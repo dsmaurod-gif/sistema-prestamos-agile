@@ -3,10 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verificar": "node scripts/verificar-entorno.mjs"
+    "verificar": "node scripts/verificar-entorno.mjs",
+    "test:db": "vitest run"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
     "dotenv": "^18.0.8"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "vitest": "^5.1.2"
   }
 }
