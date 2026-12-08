@@ -1,12 +1,12 @@
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { CONTRASENA_DEMO, URL_API } from '../../../scripts/local/config.mjs';
+import { CONTRASENA_DEMO } from '../../../scripts/local/config.mjs';
+import { reiniciar } from '../../destino.mjs';
 
 export const { Given: Dado, When: Cuando, Then: Entonces } = createBdd();
 
-Dado('que los datos de ejemplo están cargados con fecha del sistema {string}', async ({ request }, fecha) => {
-  const r = await request.post(`${URL_API}/local/reiniciar`, { data: { fecha } });
-  expect(r.ok()).toBeTruthy();
+Dado('que los datos de ejemplo están cargados con fecha del sistema {string}', async ({}, fecha) => {
+  await reiniciar(fecha);
 });
 
 Dado('que abro la página de inicio de sesión', async ({ page }) => {

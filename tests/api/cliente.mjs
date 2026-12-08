@@ -1,5 +1,6 @@
 // Cliente HTTP mínimo con las mismas rutas y cabeceras que usa supabase-js.
-import { CONTRASENA_DEMO, LLAVE_ANON, URL_API } from '../../scripts/local/config.mjs';
+import { CONTRASENA_DEMO } from '../../scripts/local/config.mjs';
+import { LLAVE_ANON, URL_API } from '../destino.mjs';
 
 export async function sesion(email) {
   const r = await fetch(`${URL_API}/auth/v1/token?grant_type=password`, {

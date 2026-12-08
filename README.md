@@ -61,6 +61,18 @@ SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_PUBLISHABLE_KEY=<llave pública> np
 
 La primera vez: `npx playwright install chromium`.
 
+### Contra Supabase real (Docker)
+
+Para probar con los servicios reales de Supabase (Auth, PostgREST y PostgreSQL) en lugar del entorno emulado:
+
+```bash
+npx supabase start              # Supabase local en Docker (puertos 5532x, ver supabase/config.jsonc)
+npm run supabase:preparar       # reinicia la base, ejecuta sql/01-05 y crea los usuarios en Auth
+npm run test:api:supabase
+npm run test:e2e:supabase
+npx supabase stop               # al terminar
+```
+
 ## Despliegue en Vercel
 
 `frontend/vercel.json` define el comando, la carpeta (`dist/frontend/browser`) y la reescritura de rutas. En Vercel: Root Directory `frontend`, activar **Include source files outside of the Root Directory** (el `prebuild` usa `../scripts`), Node 22+, y las variables `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (solo la llave pública).
