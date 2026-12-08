@@ -3,8 +3,10 @@ import { resultado, rpc, SUPABASE } from '../core/supabase';
 import {
   AprobarPrestamoParams,
   BuscarPrestamosParams,
+  CarteraParams,
   EvaluacionPrestamo,
   EvaluarPrestamoParams,
+  FilaCartera,
   PrestamoConCuotas,
   PrestamoDetalle,
   PrestamoHistorial,
@@ -64,6 +66,11 @@ export class PrestamosService {
         .eq('cliente_id', clienteId)
         .order('fecha_desembolso', { ascending: false }),
     );
+  }
+
+  /** Cartera de /inicio: bloques MES y MOROSO de la sede (el asesor puede elegir otra o todas). */
+  async cartera(params: CarteraParams): Promise<FilaCartera[]> {
+    return rpc(this.db, 'fn_cartera_inicio', params);
   }
 
   /** HU-10 historial con filtros de cliente, estado de cartera, sede y rango de fechas. Solo lectura. */

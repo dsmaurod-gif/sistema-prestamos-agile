@@ -13,6 +13,7 @@ interface Opcion {
 }
 
 const OPCIONES: Opcion[] = [
+  { ruta: '/inicio', texto: 'Inicio' },
   { ruta: '/clientes', texto: 'Clientes' },
   { ruta: '/prestamos/nuevo', texto: 'Nuevo préstamo' },
   { ruta: '/prestamos', texto: 'Préstamos' },
