@@ -26,3 +26,5 @@ select s.id, 'Trabajador ' || s.ciudad, 'trabajador.' || lower(s.ciudad) || '@pr
   from sedes s;
 insert into trabajadores (sede_id, nombre, email, rol)
 select id, 'Administrador', 'admin@prestamos.demo', 'ADMIN' from sedes where ciudad = 'Trujillo';
+insert into trabajadores (sede_id, nombre, email, rol)
+select id, 'Asesor', 'asesor@prestamos.demo', 'ASESOR' from sedes where ciudad = 'Trujillo';
