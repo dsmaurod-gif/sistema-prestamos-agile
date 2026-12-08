@@ -107,20 +107,47 @@ begin
    where cl.estado = 'MOROSO'
      and (p_cliente is null or cl.id = p_cliente)
      and v_hoy - greatest(cl.fecha_moroso,
-                          coalesce((select max(c.fecha_pago)
-                                      from cuotas c join prestamos p on p.id = c.prestamo_id
+                          coalesce((select max(pg.fecha)
+                                      from pagos pg join prestamos p on p.id = pg.prestamo_id
                                      where p.cliente_id = cl.id), cl.fecha_moroso))
          > fn_param_num('dias_extrajudicial')::int;
 end $$;
 
 
--- ---------- Mora: 1% por día de atraso (RN-24) ----------
--- Atraso = días transcurridos desde el vencimiento (el día siguiente cuenta como 1 día).
--- 1% diario sobre la cuota vencida, sin capitalizar: cuota * m * días.
-create or replace function fn_mora(p_cuota numeric, p_vencimiento date, p_hoy date default null)
-returns numeric language sql stable as $$
-  select round(p_cuota * fn_param_num('mora_diaria')
-               * greatest(coalesce(p_hoy, fn_fecha_hoy()) - p_vencimiento, 0), 2)
+-- ---------- Mora: 1% diario (requisito 3) ----------
+-- Mora devengada de una cuota a la fecha p_hoy:
+--   mora ya consolidada + 1% diario sobre el saldo pendiente de la cuota (cuota - pagado)
+--   por cada día posterior al vencimiento, a la última consolidación y al congelamiento.
+-- Al registrar un pago la mora se consolida hasta ese día; si es una amortización parcial de deuda
+-- atrasada, mora_congelada_hasta = fin de mes: no corre mora nueva hasta el día 1 del mes siguiente,
+-- y desde entonces se calcula sobre el saldo restante (el saldo ya refleja lo amortizado).
+drop function if exists fn_mora(numeric,date,date);
+create or replace function fn_mora_cuota(c cuotas, p_hoy date) returns numeric
+language sql stable as $$
+  select c.mora_acumulada
+       + round((c.cuota - c.pagado) * fn_param_num('mora_diaria')
+               * greatest(p_hoy - greatest(c.fecha_vencimiento,
+                                           coalesce(c.mora_calculada_hasta, c.fecha_vencimiento),
+                                           coalesce(c.mora_congelada_hasta, c.fecha_vencimiento)), 0), 2)
+$$;
+
+-- Cuotas de un préstamo con lo que falta pagar a la fecha del sistema (no modifica nada).
+create or replace function fn_cuotas_prestamo(p_prestamo uuid)
+returns table (id uuid, numero int, fecha_vencimiento date, cuota numeric, capital numeric,
+               interes numeric, saldo numeric, estado text, fecha_pago date, pagado numeric,
+               saldo_cuota numeric, mora numeric, mora_pagada numeric, mora_pendiente numeric,
+               total_pendiente numeric, dias_atraso int, mora_congelada_hasta date)
+language sql stable as $$
+  select c.id, c.numero, c.fecha_vencimiento, c.cuota, c.capital, c.interes, c.saldo, c.estado, c.fecha_pago,
+         c.pagado, c.cuota - c.pagado, m.mora, c.mora_pagada, m.mora - c.mora_pagada,
+         c.cuota - c.pagado + m.mora - c.mora_pagada,
+         case when c.estado = 'PAGADA' then 0 else greatest(fn_fecha_hoy() - c.fecha_vencimiento, 0) end,
+         c.mora_congelada_hasta
+    from cuotas c
+    cross join lateral (select case when c.estado = 'PAGADA' then c.mora_pagada
+                                    else fn_mora_cuota(c, fn_fecha_hoy()) end as mora) m
+   where c.prestamo_id = p_prestamo
+   order by c.numero
 $$;
 
 -- Deuda vencida de un cliente (sin actualizar estados; ver fn_deuda_cliente)
@@ -128,13 +155,10 @@ create or replace function fn_deuda_calc(p_cliente uuid)
 returns table (cuotas_vencidas int, deuda_vencida numeric, mora numeric,
                total_a_regularizar numeric, dias_atraso int, vencimiento_mas_antiguo date)
 language sql stable as $$
-  select count(*)::int, coalesce(sum(x.cuota),0), coalesce(sum(x.mora),0),
-         coalesce(sum(x.cuota + x.mora),0), coalesce(max(x.dias),0)::int, min(x.venc)
-    from (select c.cuota, c.fecha_vencimiento as venc,
-                 greatest(fn_fecha_hoy() - c.fecha_vencimiento, 0) as dias,
-                 fn_mora(c.cuota, c.fecha_vencimiento) as mora
-            from cuotas c join prestamos p on p.id = c.prestamo_id
-           where p.cliente_id = p_cliente and p.estado = 'VIGENTE' and c.estado = 'VENCIDA') x
+  select count(*)::int, coalesce(sum(x.saldo_cuota),0), coalesce(sum(x.mora_pendiente),0),
+         coalesce(sum(x.total_pendiente),0), coalesce(max(x.dias_atraso),0)::int, min(x.fecha_vencimiento)
+    from prestamos p cross join lateral fn_cuotas_prestamo(p.id) x
+   where p.cliente_id = p_cliente and p.estado = 'VIGENTE' and x.estado = 'VENCIDA'
 $$;
 
 create or replace function fn_deuda_cliente(p_cliente uuid)
@@ -295,6 +319,116 @@ begin
 
   return v_id;
 end $$;
+
+-- ---------- Registrar pago (requisito 4) ----------
+-- Aplica el monto a la deuda más antigua primero (prelación) y, dentro de cada cuota, a la mora,
+-- luego al interés y luego al capital. PAGO_TOTAL si cubre lo exigible (todas las cuotas vencidas
+-- con su mora o, si no hay vencidas, la próxima cuota); si no, AMORTIZACION.
+create or replace function fn_registrar_pago(p_prestamo uuid, p_monto numeric, p_medio text, p_trabajador uuid)
+returns uuid language plpgsql as $$
+declare
+  v_t trabajadores%rowtype; v_p prestamos%rowtype; v_hoy date := fn_fecha_hoy();
+  v_total numeric; v_exigible numeric; v_habia_vencidas boolean;
+  v_resto numeric := p_monto; c cuotas%rowtype; v_mora numeric;
+  a_mora numeric; a_int numeric; a_cap numeric;
+  t_mora numeric := 0; t_int numeric := 0; t_cap numeric := 0;
+  v_detalle jsonb := '[]'; v_id uuid; v_saldo numeric;
+begin
+  select * into v_t from trabajadores where id = p_trabajador and activo;
+  if not found then raise exception 'Trabajador no válido o inactivo.'; end if;
+  if p_medio is null or p_medio not in ('EFECTIVO','YAPE','TRANSFERENCIA') then
+    raise exception 'El medio de pago debe ser Efectivo, Yape o Transferencia.';
+  end if;
+  if p_monto is null or p_monto <= 0 then raise exception 'El monto debe ser mayor a 0.'; end if;
+  if p_monto <> round(p_monto, 2) then raise exception 'El monto debe tener como máximo 2 decimales.'; end if;
+
+  select * into v_p from prestamos where id = p_prestamo for update;
+  if not found then raise exception 'Préstamo no encontrado.'; end if;
+  if v_p.estado <> 'VIGENTE' then raise exception 'El préstamo ya está cancelado.'; end if;
+  perform fn_actualizar_estados(v_p.cliente_id);
+
+  select sum(x.total_pendiente), bool_or(x.estado = 'VENCIDA') into v_total, v_habia_vencidas
+    from fn_cuotas_prestamo(p_prestamo) x where x.estado <> 'PAGADA';
+  if p_monto > v_total then
+    raise exception 'El monto (S/ %) supera el total pendiente del préstamo (S/ %).',
+      to_char(p_monto, 'FM999,990.00'), to_char(v_total, 'FM999,990.00');
+  end if;
+  if v_habia_vencidas then
+    select sum(x.total_pendiente) into v_exigible from fn_cuotas_prestamo(p_prestamo) x where x.estado = 'VENCIDA';
+  else
+    select x.total_pendiente into v_exigible from fn_cuotas_prestamo(p_prestamo) x
+     where x.estado <> 'PAGADA' order by x.numero limit 1;
+  end if;
+
+  for c in select * from cuotas where prestamo_id = p_prestamo and estado <> 'PAGADA' order by numero for update loop
+    exit when v_resto <= 0;
+    -- Consolida la mora devengada hasta hoy antes de aplicar el abono
+    v_mora := fn_mora_cuota(c, v_hoy);
+    if v_hoy > c.fecha_vencimiento then
+      c.mora_acumulada := v_mora;
+      c.mora_calculada_hasta := v_hoy;
+    end if;
+    a_mora := least(v_resto, v_mora - c.mora_pagada);               v_resto := v_resto - a_mora;
+    a_int  := least(v_resto, greatest(c.interes - c.pagado, 0));    v_resto := v_resto - a_int;
+    a_cap  := least(v_resto, c.cuota - c.pagado - greatest(c.interes - c.pagado, 0)); v_resto := v_resto - a_cap;
+
+    c.mora_pagada := c.mora_pagada + a_mora;
+    c.pagado := c.pagado + a_int + a_cap;
+    if c.pagado = c.cuota and c.mora_pagada = c.mora_acumulada then
+      c.estado := 'PAGADA';  c.fecha_pago := v_hoy;
+    end if;
+    update cuotas set pagado = c.pagado, mora_acumulada = c.mora_acumulada,
+                      mora_calculada_hasta = c.mora_calculada_hasta, mora_pagada = c.mora_pagada,
+                      estado = c.estado, fecha_pago = c.fecha_pago
+     where id = c.id;
+
+    if a_mora + a_int + a_cap > 0 then
+      v_detalle := v_detalle || jsonb_build_object('numero', c.numero, 'capital', a_cap, 'interes', a_int, 'mora', a_mora);
+      t_mora := t_mora + a_mora;  t_int := t_int + a_int;  t_cap := t_cap + a_cap;
+    end if;
+  end loop;
+
+  -- Amortización parcial de deuda atrasada: se congela la mora de lo que sigue vencido hasta fin de mes
+  if v_habia_vencidas and p_monto < v_exigible then
+    update cuotas set mora_congelada_hasta = (date_trunc('month', v_hoy) + interval '1 month - 1 day')::date
+     where prestamo_id = p_prestamo and estado = 'VENCIDA';
+  end if;
+
+  select coalesce(sum(x.total_pendiente), 0) into v_saldo
+    from fn_cuotas_prestamo(p_prestamo) x where x.estado <> 'PAGADA';
+
+  insert into pagos (prestamo_id, trabajador_id, sede_id, fecha, tipo, medio, monto,
+                     capital, interes, mora, saldo_pendiente, cuotas)
+  values (p_prestamo, v_t.id, v_t.sede_id, v_hoy,
+          case when p_monto >= v_exigible then 'PAGO_TOTAL' else 'AMORTIZACION' end,
+          p_medio, p_monto, t_cap, t_int, t_mora, v_saldo, v_detalle)
+  returning id into v_id;
+
+  -- CANCELADO si ya no queda nada; MOROSO -> AL_DIA si ya no tiene cuotas vencidas
+  perform fn_actualizar_estados(v_p.cliente_id);
+  return v_id;
+end $$;
+
+-- Datos del comprobante de un pago (requisito 4.2), listo para imprimir.
+create or replace function fn_comprobante(p_pago uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', pg.id, 'numero', pg.numero, 'fecha', pg.fecha, 'registrado_en', pg.registrado_en,
+    'sede', s.nombre, 'trabajador', t.nombre,
+    'cliente', jsonb_build_object('nombres', cl.nombres, 'apellidos', cl.apellidos, 'dni', cl.dni),
+    'prestamo', jsonb_build_object('id', p.id, 'monto', p.monto, 'plazo_meses', p.plazo_meses,
+                                   'fecha_desembolso', p.fecha_desembolso),
+    'tipo', pg.tipo, 'medio', pg.medio, 'monto', pg.monto,
+    'capital', pg.capital, 'interes', pg.interes, 'mora', pg.mora,
+    'saldo_pendiente', pg.saldo_pendiente, 'cancelado', pg.saldo_pendiente = 0,
+    'cuotas', pg.cuotas)
+    from pagos pg
+    join prestamos p     on p.id = pg.prestamo_id
+    join clientes cl     on cl.id = p.cliente_id
+    join sedes s         on s.id = pg.sede_id
+    join trabajadores t  on t.id = pg.trabajador_id
+   where pg.id = p_pago
+$$;
 
 -- ---------- Protecciones (inmutabilidad) ----------
 drop trigger if exists trg_cliente_inmutable on clientes;

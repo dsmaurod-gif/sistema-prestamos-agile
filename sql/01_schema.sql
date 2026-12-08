@@ -71,8 +71,36 @@ create table cuotas (
   interes            numeric(12,2) not null check (interes >= 0),
   saldo              numeric(12,2) not null,
   estado             text not null default 'PENDIENTE' check (estado in ('PENDIENTE','PAGADA','VENCIDA')),
-  fecha_pago         date,
+  fecha_pago         date,                                   -- día en que quedó PAGADA
+  -- Seguimiento de pagos y mora (requisitos 3 y 4)
+  pagado                numeric(12,2) not null default 0,    -- abonado a interés + capital
+  mora_acumulada        numeric(12,2) not null default 0,    -- mora devengada hasta mora_calculada_hasta
+  mora_calculada_hasta  date,                                -- último día ya incluido en mora_acumulada
+  mora_pagada           numeric(12,2) not null default 0,
+  mora_congelada_hasta  date,                                -- sin mora nueva hasta este día (amortización)
+  check (pagado >= 0 and pagado <= cuota),
   unique (prestamo_id, numero)
 );
 create index ix_cuotas_venc   on cuotas (fecha_vencimiento) where estado <> 'PAGADA';
 create index ix_cuotas_estado on cuotas (estado);
+
+-- Pagos (requisito 4): cada fila es un comprobante. numero = N.° de comprobante.
+create table pagos (
+  id               uuid primary key default gen_random_uuid(),
+  numero           bigint generated always as identity unique,
+  prestamo_id      uuid not null references prestamos(id),
+  trabajador_id    uuid not null references trabajadores(id),
+  sede_id          int  not null references sedes(id),
+  fecha            date not null,                               -- fecha operativa del sistema
+  registrado_en    timestamptz not null default now(),
+  tipo             text not null check (tipo in ('PAGO_TOTAL','AMORTIZACION')),
+  medio            text not null check (medio in ('EFECTIVO','YAPE','TRANSFERENCIA')),
+  monto            numeric(12,2) not null check (monto > 0),
+  capital          numeric(12,2) not null,
+  interes          numeric(12,2) not null,
+  mora             numeric(12,2) not null,
+  saldo_pendiente  numeric(12,2) not null,                      -- lo que queda por pagar del préstamo
+  cuotas           jsonb not null,                              -- [{numero, capital, interes, mora}]
+  check (capital + interes + mora = monto)
+);
+create index ix_pagos_prestamo on pagos (prestamo_id);
