@@ -132,21 +132,13 @@ end $$;
 
 
 -- ---------- Mora: 1% por día de atraso (RN-24) ----------
--- Atraso = días transcurridos desde el vencimiento (el día 31 cuenta como 1 día).
--- COMPUESTA: la mora se capitaliza cada día sobre el monto acumulado -> cuota * ((1+m)^días - 1)
--- SIMPLE:    cuota * m * días       (modalidad pendiente de confirmar con el profesor)
+-- Atraso = días transcurridos desde el vencimiento (el día siguiente cuenta como 1 día).
+-- 1% diario sobre la cuota vencida, sin capitalizar: cuota * m * días.
 create or replace function fn_mora(p_cuota numeric, p_vencimiento date, p_hoy date default null)
-returns numeric language plpgsql stable as $$
-declare
-  v_dias int := greatest(coalesce(p_hoy, fn_fecha_hoy()) - p_vencimiento, 0);
-  v_m numeric := fn_param_num('mora_diaria');
-begin
-  if v_dias = 0 then return 0; end if;
-  if fn_param_txt('mora_modalidad') = 'SIMPLE' then
-    return round(p_cuota * v_m * v_dias, 2);
-  end if;
-  return round(p_cuota * (power(1 + v_m, v_dias) - 1), 2);
-end $$;
+returns numeric language sql stable as $$
+  select round(p_cuota * fn_param_num('mora_diaria')
+               * greatest(coalesce(p_hoy, fn_fecha_hoy()) - p_vencimiento, 0), 2)
+$$;
 
 -- Deuda vencida de un cliente (sin actualizar estados; ver fn_deuda_cliente)
 create or replace function fn_deuda_calc(p_cliente uuid)
