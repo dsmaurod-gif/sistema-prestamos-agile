@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test:db": "vitest run",
-    "local": "node scripts/local/entorno-local.mjs"
+    "local": "node scripts/local/entorno-local.mjs",
+    "test:api": "vitest run --config vitest.api.config.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.2",

@@ -213,3 +213,5 @@ const detener = async () => {
 };
 process.on('SIGINT', detener);
 process.on('SIGTERM', detener);
+// Las pruebas lo arrancan con un canal IPC: en Windows SIGTERM no deja limpiar y PostgreSQL quedaría huérfano
+process.on('message', (m) => m === 'detener' && detener());
