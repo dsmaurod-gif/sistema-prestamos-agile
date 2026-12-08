@@ -118,6 +118,13 @@ begin
      and exists (select 1 from cuotas c join prestamos p on p.id = c.prestamo_id
                   where p.cliente_id = cl.id and p.estado = 'VIGENTE' and c.estado = 'VENCIDA');
 
+  -- 2b) Moroso -> Al día: ya no tiene cuotas vencidas (regularizó toda su deuda)
+  update clientes cl set estado = 'AL_DIA', fecha_moroso = null
+   where cl.estado = 'MOROSO'
+     and (p_cliente is null or cl.id = p_cliente)
+     and not exists (select 1 from cuotas c join prestamos p on p.id = c.prestamo_id
+                      where p.cliente_id = cl.id and c.estado = 'VENCIDA');
+
   -- 3) Moroso -> Extrajudicial: más de N días (365) sin ningún pago, contados desde
   --    el mayor entre la fecha en que pasó a moroso y su último pago (SUP-06)
   update clientes cl set estado = 'EXTRAJUDICIAL', fecha_extrajudicial = v_hoy
