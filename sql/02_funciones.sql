@@ -439,6 +439,73 @@ $$;
 
 -- ---------- Protecciones (inmutabilidad) ----------
 drop trigger if exists trg_cliente_inmutable on clientes;
+-- ---------- Cartera operativa de /inicio (requisitos 1 y 2) ----------
+-- Dos bloques de préstamos VIGENTE de clientes no EXTRAJUDICIAL:
+--   MES:    cliente AL_DIA, sin cuotas vencidas y con la próxima cuota venciendo en el mes actual.
+--   MOROSO: con al menos una cuota VENCIDA (sin importar el mes).
+-- Quedan fuera los CANCELADO, los judiciales, otras sedes y las cuotas de meses futuros sin mora.
+-- Color: ROJO (moroso) > AMARILLO (vence hoy) > VERDE (resto de la semana lun-dom) > NEUTRO (resto del mes).
+-- El NEGRO es transitorio y lo pinta la pantalla justo después de un pago.
+-- Sede: la del usuario; solo el ASESOR puede pedir otra (p_sede) o todas (p_todas).
+create or replace function fn_cartera_inicio(p_sede int default null, p_todas boolean default false)
+returns table (bloque text, color text, prestamo_id uuid, cliente_id uuid, dni text, nombres text,
+               apellidos text, sede_id int, sede text, cuota_numero int, fecha_vencimiento date,
+               dias_atraso int, monto_exigible numeric)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  v_t trabajadores%rowtype := fn_sesion();
+  v_hoy date := fn_fecha_hoy();
+  v_fin_semana date := (date_trunc('week', v_hoy) + interval '6 day')::date;
+  v_fin_mes date := (date_trunc('month', v_hoy) + interval '1 month - 1 day')::date;
+  v_todas boolean := coalesce(p_todas, false);
+  v_sede int := coalesce(p_sede, v_t.sede_id);
+begin
+  if v_t.rol <> 'ASESOR' and (v_todas or v_sede <> v_t.sede_id) then
+    raise exception 'Solo un asesor puede ver la cartera de otras sedes.';
+  end if;
+  perform fn_actualizar_estados();
+
+  return query
+  with pendientes as (
+    select p.id as prestamo_id, p.cliente_id, cl.dni, cl.nombres, cl.apellidos, cl.estado as estado_cliente,
+           p.sede_id, s.nombre as sede, x.numero, x.fecha_vencimiento, x.estado, x.total_pendiente, x.dias_atraso
+      from prestamos p
+      join clientes cl on cl.id = p.cliente_id
+      join sedes s on s.id = p.sede_id
+      cross join lateral fn_cuotas_prestamo(p.id) x
+     where p.estado = 'VIGENTE' and cl.estado <> 'EXTRAJUDICIAL' and x.estado <> 'PAGADA'
+       and (v_todas or p.sede_id = v_sede)
+  ), morosos as (
+    select 'MOROSO'::text, 'ROJO'::text, prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede,
+           min(numero), min(fecha_vencimiento), max(dias_atraso), sum(total_pendiente)
+      from pendientes where estado = 'VENCIDA'
+     group by prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede
+  ), proximas as (
+    select distinct on (prestamo_id) *
+      from pendientes
+     where estado_cliente = 'AL_DIA'
+       and prestamo_id not in (select m.prestamo_id from morosos m)
+     order by prestamo_id, numero
+  )
+  select r.bloque, r.color, r.prestamo_id, r.cliente_id, r.dni::text, r.nombres::text, r.apellidos::text,
+         r.sede_id::int, r.sede::text, r.cuota_numero::int, r.fecha_vencimiento, r.dias_atraso::int,
+         r.monto_exigible::numeric
+    from (
+    select 'MES'::text,
+           case when fecha_vencimiento = v_hoy then 'AMARILLO'
+                when fecha_vencimiento <= v_fin_semana then 'VERDE'
+                else 'NEUTRO' end,
+           prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede,
+           numero, fecha_vencimiento, 0, total_pendiente
+      from proximas where fecha_vencimiento <= v_fin_mes
+    union all
+    select * from morosos
+  ) r (bloque, color, prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede,
+       cuota_numero, fecha_vencimiento, dias_atraso, monto_exigible)
+  order by r.bloque, r.fecha_vencimiento, r.dias_atraso desc, r.apellidos;
+end $$;
+
 drop function if exists tg_cliente_inmutable();
 
 create or replace function tg_prestamo_inmutable() returns trigger language plpgsql as $$
