@@ -177,6 +177,9 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
                     <span class="ml-auto text-xs text-slate-400">
                       {{ cuotasVencidas(p) > 0 ? cuotasVencidas(p) + ' cuota(s) vencida(s)' : '' }}
                     </span>
+                    <a [routerLink]="['/prestamos']" [queryParams]="{ id: p.id }" class="text-sm font-medium text-sky-700 hover:text-sky-900">
+                      {{ p.estado === 'VIGENTE' ? 'Ver detalle y registrar pago' : 'Ver detalle' }}
+                    </a>
                   </summary>
 
                   <!-- Cronograma de cuotas -->

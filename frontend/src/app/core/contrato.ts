@@ -66,6 +66,103 @@ export interface ActualizarEstadosParams {
   p_cliente: Uuid | null;
 }
 
+export type MedioPago = 'EFECTIVO' | 'YAPE' | 'TRANSFERENCIA';
+export type TipoPago = 'PAGO_TOTAL' | 'AMORTIZACION';
+
+export interface RegistrarPagoParams {
+  p_prestamo: Uuid;
+  p_monto: number;
+  p_medio: MedioPago;
+}
+
+/** Cuota con su mora y lo que falta pagar, calculados a la fecha del sistema (fn_cuotas_prestamo). */
+export interface CuotaCalculada {
+  id: Uuid;
+  numero: number;
+  fecha_vencimiento: FechaISO;
+  cuota: number;
+  estado: EstadoCuota;
+  pagado: number;
+  saldo_cuota: number;
+  mora: number;
+  mora_pendiente: number;
+  total_pendiente: number;
+  dias_atraso: number;
+  mora_congelada_hasta: FechaISO | null;
+}
+
+/** Comprobante de pago (fn_comprobante). */
+export interface Comprobante {
+  id: Uuid;
+  numero: number;
+  fecha: FechaISO;
+  registrado_en: string;
+  sede: string;
+  trabajador: string;
+  cliente: { nombres: string; apellidos: string; dni: string };
+  prestamo: { id: Uuid; monto: number; plazo_meses: number; fecha_desembolso: FechaISO };
+  tipo: TipoPago;
+  medio: MedioPago;
+  monto: number;
+  capital: number;
+  interes: number;
+  mora: number;
+  saldo_pendiente: number;
+  cancelado: boolean;
+  cuotas: { numero: number; capital: number; interes: number; mora: number }[];
+}
+
+export type ColorCartera = 'ROJO' | 'AMARILLO' | 'VERDE' | 'NEUTRO';
+
+/** Fila de la pantalla principal (fn_cartera_inicio). */
+export interface FilaCartera {
+  bloque: 'MES' | 'MOROSO';
+  color: ColorCartera;
+  prestamo_id: Uuid;
+  cliente_id: Uuid;
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  sede_id: number;
+  sede: string;
+  cuota_numero: number;
+  fecha_vencimiento: FechaISO;
+  dias_atraso: number;
+  monto_exigible: number;
+}
+
+export interface CarteraParams {
+  p_sede?: number | null;
+  p_todas?: boolean;
+}
+
+export type EstadoCartera = 'VIGENTE' | 'MOROSO' | 'PAGADO' | 'JUDICIAL';
+
+export interface BuscarPrestamosParams {
+  p_cliente?: Uuid | null;
+  p_estado?: EstadoCartera | null;
+  p_sede?: number | null;
+  p_tipo_fecha?: 'DESEMBOLSO' | 'VENCIMIENTO';
+  p_desde?: FechaISO | null;
+  p_hasta?: FechaISO | null;
+  p_limite?: number;
+}
+
+/** Fila del historial /prestamos (fn_buscar_prestamos). */
+export interface PrestamoHistorial {
+  id: Uuid;
+  cliente_id: Uuid;
+  dni: string;
+  nombres: string;
+  apellidos: string;
+  sede_id: number;
+  sede: string;
+  monto: number;
+  plazo_meses: number;
+  fecha_desembolso: FechaISO;
+  estado: EstadoCartera;
+}
+
 /** Cada función del contrato con sus parámetros y su respuesta. */
 export interface FuncionesRpc {
   fn_registrar_cliente: { params: RegistrarClienteParams; respuesta: Uuid };
@@ -78,6 +175,12 @@ export interface FuncionesRpc {
   fn_fecha_hoy: { params: Record<string, never>; respuesta: FechaISO };
   /** Solo ADMIN: fija la fecha simulada ('' = fecha real) y devuelve el valor guardado. */
   fn_fijar_fecha_referencia: { params: { p_fecha: string }; respuesta: string };
+  fn_cuotas_prestamo: { params: { p_prestamo: Uuid }; respuesta: CuotaCalculada[] };
+  /** Registra el pago (prelación: deuda más antigua primero) y devuelve el id del pago. */
+  fn_registrar_pago: { params: RegistrarPagoParams; respuesta: Uuid };
+  fn_comprobante: { params: { p_pago: Uuid }; respuesta: Comprobante };
+  fn_cartera_inicio: { params: CarteraParams; respuesta: FilaCartera[] };
+  fn_buscar_prestamos: { params: BuscarPrestamosParams; respuesta: PrestamoHistorial[] };
 }
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------

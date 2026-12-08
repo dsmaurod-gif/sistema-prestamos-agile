@@ -1,0 +1,217 @@
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { CuotaCalculada, MedioPago, Uuid } from '../core/contrato';
+import { FechaPipe, MontoPipe } from '../core/formato';
+import { mensajeDeError } from '../core/supabase';
+import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
+import { Aviso } from './aviso';
+import { ComprobantePago, TEXTO_MEDIO_PAGO } from './comprobante-pago';
+
+type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
+
+export interface PagoRegistrado {
+  prestamoId: Uuid;
+  pagoId: Uuid;
+}
+
+/**
+ * Requisito 4.1: registra un pago total o una amortización con su medio de pago y muestra el comprobante.
+ * La BD aplica el abono a la deuda más antigua (mora → interés → capital) y congela la mora si es parcial.
+ *   <app-registrar-pago [prestamoId]="id" (pagado)="..." />
+ */
+@Component({
+  selector: 'app-registrar-pago',
+  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago],
+  template: `
+    <section class="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-label="Registrar pago">
+      <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
+      <app-aviso [mensaje]="error()" />
+
+      @if (cargando()) {
+        <p class="text-sm text-slate-500">Cargando deuda…</p>
+      } @else {
+        @if (pagoId(); as id) {
+          <app-aviso tipo="info" mensaje="Pago registrado." />
+          <app-comprobante-pago [pagoId]="id" />
+        }
+        @if (totalPendiente() === 0) {
+          <p class="text-sm text-slate-600">El préstamo no tiene deuda pendiente.</p>
+        } @else {
+        <div class="overflow-x-auto rounded-md border border-slate-200">
+          <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr><th class="px-3 py-2">N°</th><th class="px-3 py-2">Vencimiento</th><th class="px-3 py-2">Estado</th><th class="px-3 py-2 text-right">Saldo de cuota</th><th class="px-3 py-2 text-right">Mora</th><th class="px-3 py-2 text-right">Total</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (c of pendientes(); track c.id) {
+                <tr [class]="c.estado === 'VENCIDA' ? 'bg-red-50' : ''">
+                  <td class="px-3 py-2">{{ c.numero }}</td>
+                  <td class="px-3 py-2">{{ c.fecha_vencimiento | fecha }}</td>
+                  <td class="px-3 py-2">
+                    {{ c.estado === 'VENCIDA' ? 'Vencida (' + c.dias_atraso + ' días)' : 'Pendiente' }}
+                    @if (c.mora_congelada_hasta && c.estado === 'VENCIDA') {
+                      <span class="block text-xs text-slate-500">Mora congelada hasta {{ c.mora_congelada_hasta | fecha }}</span>
+                    }
+                  </td>
+                  <td class="px-3 py-2 text-right">{{ c.saldo_cuota | monto }}</td>
+                  <td class="px-3 py-2 text-right">{{ c.mora_pendiente | monto }}</td>
+                  <td class="px-3 py-2 text-right font-medium">{{ c.total_pendiente | monto }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+          @if (pagoId()) {
+            <button type="button" (click)="nuevoPago()" class="text-sm text-sky-700 underline hover:no-underline">Registrar otro pago</button>
+          } @else {
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium text-slate-700">Tipo de operación</legend>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="radio" name="modalidad" [checked]="modalidad() === 'EXIGIBLE'" (change)="elegir('EXIGIBLE')" />
+            Pago total de lo exigible hoy ({{ exigible() | monto }})
+          </label>
+          @if (totalPendiente() > exigible()) {
+            <label class="flex items-center gap-2 text-sm">
+              <input type="radio" name="modalidad" [checked]="modalidad() === 'CANCELAR'" (change)="elegir('CANCELAR')" />
+              Pago total para cancelar el préstamo ({{ totalPendiente() | monto }})
+            </label>
+          }
+          <label class="flex items-center gap-2 text-sm">
+            <input type="radio" name="modalidad" [checked]="modalidad() === 'AMORTIZACION'" (change)="elegir('AMORTIZACION')" />
+            Amortización parcial (menos de {{ exigible() | monto }})
+          </label>
+        </fieldset>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Monto (S/)</span>
+            <input id="inp-monto-pago" type="number" min="0.01" step="0.01" inputmode="decimal"
+              [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION'" (input)="cambiarMonto($event)"
+              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm read-only:bg-slate-50" />
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Medio de pago</span>
+            <select id="sel-medio-pago" [value]="medio()" (change)="cambiarMedio($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Seleccione…</option>
+              @for (m of medios; track m.valor) {
+                <option [value]="m.valor">{{ m.texto }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        @if (motivoInvalido(); as motivo) {
+          <p class="text-sm text-amber-700">{{ motivo }}</p>
+        }
+        <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
+          class="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50">
+          {{ guardando() ? 'Registrando…' : 'Registrar pago' }}
+        </button>
+          }
+        }
+      }
+    </section>
+  `,
+})
+export class RegistrarPago {
+  private readonly pagos = inject(PagosService);
+
+  readonly prestamoId = input.required<Uuid>();
+  readonly pagado = output<PagoRegistrado>();
+
+  protected readonly medios = (Object.keys(TEXTO_MEDIO_PAGO) as MedioPago[]).map((valor) => ({
+    valor,
+    texto: TEXTO_MEDIO_PAGO[valor],
+  }));
+  protected readonly cuotas = signal<CuotaCalculada[]>([]);
+  protected readonly modalidad = signal<Modalidad>('EXIGIBLE');
+  protected readonly montoAmortizacion = signal('');
+  protected readonly medio = signal<MedioPago | ''>('');
+  protected readonly cargando = signal(false);
+  protected readonly guardando = signal(false);
+  protected readonly pagoId = signal<Uuid | null>(null);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly pendientes = computed(() =>
+    this.cuotas()
+      .filter((c) => c.estado !== 'PAGADA')
+      .sort((a, b) => a.numero - b.numero),
+  );
+  protected readonly exigible = computed(() => montoExigible(this.cuotas()));
+  protected readonly totalPendiente = computed(() => sumarMontos(this.pendientes().map((c) => c.total_pendiente)));
+  protected readonly monto = computed(() => {
+    switch (this.modalidad()) {
+      case 'EXIGIBLE':
+        return this.exigible().toFixed(2);
+      case 'CANCELAR':
+        return this.totalPendiente().toFixed(2);
+      default:
+        return this.montoAmortizacion();
+    }
+  });
+  protected readonly motivoInvalido = computed(() => {
+    const monto = Number(this.monto());
+    if (!this.monto() || !(monto > 0)) return 'Ingrese un monto mayor a 0.';
+    if (Math.round(monto * 100) !== monto * 100) return 'El monto admite como máximo 2 decimales.';
+    if (this.modalidad() === 'AMORTIZACION' && monto >= this.exigible())
+      return 'Una amortización debe ser menor que lo exigible; para cubrirlo elija pago total.';
+    if (!this.medio()) return 'Seleccione el medio de pago.';
+    return null;
+  });
+
+  constructor() {
+    effect(() => void this.cargar(this.prestamoId()));
+  }
+
+  protected elegir(modalidad: Modalidad): void {
+    this.modalidad.set(modalidad);
+  }
+
+  protected cambiarMonto(evento: Event): void {
+    this.montoAmortizacion.set((evento.target as HTMLInputElement).value);
+  }
+
+  protected cambiarMedio(evento: Event): void {
+    this.medio.set((evento.target as HTMLSelectElement).value as MedioPago | '');
+  }
+
+  protected async registrar(): Promise<void> {
+    const medio = this.medio();
+    if (this.motivoInvalido() || !medio || this.guardando()) return;
+    this.guardando.set(true);
+    this.error.set(null);
+    try {
+      const pagoId = await this.pagos.registrar({
+        p_prestamo: this.prestamoId(),
+        p_monto: Number(this.monto()),
+        p_medio: medio,
+      });
+      this.pagoId.set(pagoId);
+      this.cuotas.set(await this.pagos.cuotas(this.prestamoId()));
+      this.pagado.emit({ prestamoId: this.prestamoId(), pagoId });
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  protected nuevoPago(): void {
+    this.pagoId.set(null);
+    this.modalidad.set('EXIGIBLE');
+    this.montoAmortizacion.set('');
+    this.medio.set('');
+  }
+
+  private async cargar(id: Uuid): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    this.pagoId.set(null);
+    try {
+      this.cuotas.set(await this.pagos.cuotas(id));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

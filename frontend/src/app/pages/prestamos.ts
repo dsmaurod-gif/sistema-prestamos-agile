@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { ContratoPrestamo } from '../components/contrato-prestamo';
+import { RegistrarPago } from '../components/registrar-pago';
 import {
   Cliente,
   Cuota,
@@ -28,7 +29,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
 /** HU-10: listado filtrable de préstamos y detalle con cronograma (HU-08). */
 @Component({
   selector: 'app-pagina-prestamos',
-  imports: [Aviso, RouterLink, ContratoPrestamo],
+  imports: [Aviso, RouterLink, ContratoPrestamo, RegistrarPago],
   template: `
     <div class="space-y-6">
       <div>
@@ -180,6 +181,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
               </tbody>
             </table>
           </div>
+          <app-registrar-pago [prestamoId]="prestamo.id" (pagado)="alPagar(prestamo.id)" />
           <app-contrato-prestamo [prestamoId]="prestamo.id" />
         </section>
       }
@@ -256,6 +258,12 @@ export class Prestamos implements OnInit {
     } catch (error) {
       this.error.set(mensajeDeError(error));
     }
+  }
+
+  /** Tras un pago cambian los estados de las cuotas y quizá el del préstamo. */
+  protected alPagar(id: string): void {
+    void this.cargarDetalle(id);
+    void this.cargarPrestamos();
   }
 
   protected cambiarBusquedaCliente(evento: Event): void {

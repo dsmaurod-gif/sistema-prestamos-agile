@@ -206,7 +206,10 @@ export class ContratoPrestamo {
   }
 
   protected imprimir(): void {
+    // Si en la página también hay un comprobante, solo se imprime el contrato
+    document.body.dataset['imprimir'] = 'contrato';
     window.print();
+    delete document.body.dataset['imprimir'];
   }
 
   private async cargar(id: Uuid): Promise<void> {
