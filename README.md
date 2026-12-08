@@ -18,7 +18,7 @@ Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo u
 
 ```
 /docs       HU y criterios (03), especificación de cartera, mora y pagos (04), contrato de API
-/sql        01_schema, 02_funciones, 03_seed_base, 04_seed_demo, 05_vincular_auth (en ese orden)
+/sql        01_schema, 02_funciones, 03_seed_base, 04_seed_demo, 05_vincular_auth (en ese orden); 06 migra bases v1.3
 /scripts    Configuración del frontend y despliegue local (scripts/local)
 /tests      db (integración con PGlite), api (permisos vía PostgREST), e2e (Gherkin + Playwright)
 /frontend   Aplicación Angular
@@ -33,7 +33,7 @@ Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo u
 En una base nueva, ejecutar en el SQL Editor: `01_schema.sql`, `02_funciones.sql`, `03_seed_base.sql`, opcionalmente `04_seed_demo.sql` (datos de ejemplo) y, tras crear los usuarios en Authentication, `05_vincular_auth.sql`.
 Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo` y `admin@prestamos.demo`.
 
-> Los scripts crean el esquema desde cero: una base creada con versiones anteriores (bitácora, RUC, mora compuesta, sin tabla `pagos`) debe recrearse.
+> **Base ya desplegada con la v1.3** (bitácora, RUC, sin tabla `pagos`): ejecutar una vez `06_migrar_desde_v1_3.sql`, luego `02_funciones.sql` y, tras crear el usuario del asesor, `05_vincular_auth.sql`. Conserva clientes, préstamos y cuotas.
 
 ## Desarrollo
 

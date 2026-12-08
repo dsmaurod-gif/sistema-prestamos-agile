@@ -55,7 +55,7 @@ Tipos: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 ## 5. Base de datos (regla de oro)
 
 - **Nadie modifica tablas ni funciones desde el panel de Supabase.** Todo cambio de base va en `/sql` dentro de un PR: cada tabla o función se define **una sola vez** (`02_funciones.sql` es re-ejecutable).
-- **Solo A ejecuta los `.sql` en Supabase** y avisa al grupo. Orden en una base nueva: 01, 02, 03, 04 (datos de ejemplo, opcional) y 05 (vínculo con Auth).
+- **Solo A ejecuta los `.sql` en Supabase** y avisa al grupo. Orden en una base nueva: 01, 02, 03, 04 (datos de ejemplo, opcional) y 05 (vínculo con Auth). Una base creada con la v1.3 se actualiza con 06 y luego 02.
 - Si necesitas un cambio en la BD, abre un *issue* "BD: ..." describiendo qué necesitas; no lo hagas tú.
 - Cada cambio de reglas lleva su prueba en `tests/db` (`npm run test:db`); los permisos se prueban con `npm run test:api` y los flujos de usuario con `npm run test:e2e`.
 - Los datos de prueba se reinician con `sql/04_seed_demo.sql` (avisar antes: borra clientes, préstamos y pagos).
