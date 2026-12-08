@@ -506,6 +506,52 @@ begin
   order by r.bloque, r.fecha_vencimiento, r.dias_atraso desc, r.apellidos;
 end $$;
 
+-- ---------- Historial /prestamos con filtros ("Ver más", requisito 1.4) ----------
+-- Estado de cartera: PAGADO (préstamo CANCELADO), JUDICIAL (cliente EXTRAJUDICIAL),
+-- MOROSO (alguna cuota VENCIDA) o VIGENTE. Fechas: por desembolso o por vencimiento de alguna cuota.
+create or replace function fn_buscar_prestamos(
+  p_cliente uuid default null, p_estado text default null, p_sede int default null,
+  p_tipo_fecha text default 'DESEMBOLSO', p_desde date default null, p_hasta date default null,
+  p_limite int default 200)
+returns table (id uuid, cliente_id uuid, dni text, nombres text, apellidos text, sede_id int, sede text,
+               monto numeric, plazo_meses int, fecha_desembolso date, estado text)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  perform fn_sesion();
+  if p_estado is not null and p_estado not in ('VIGENTE','MOROSO','PAGADO','JUDICIAL') then
+    raise exception 'Estado no válido: use VIGENTE, MOROSO, PAGADO o JUDICIAL.';
+  end if;
+  if coalesce(p_tipo_fecha, 'DESEMBOLSO') not in ('DESEMBOLSO','VENCIMIENTO') then
+    raise exception 'El tipo de fecha debe ser DESEMBOLSO o VENCIMIENTO.';
+  end if;
+  if p_desde > p_hasta then raise exception 'La fecha "desde" no puede ser posterior a "hasta".'; end if;
+  perform fn_actualizar_estados();
+
+  return query
+  select p.id, p.cliente_id, cl.dni::text, cl.nombres::text, cl.apellidos::text, p.sede_id::int, s.nombre::text,
+         p.monto, p.plazo_meses::int, p.fecha_desembolso, e.estado
+    from prestamos p
+    join clientes cl on cl.id = p.cliente_id
+    join sedes s on s.id = p.sede_id
+    cross join lateral (select case
+        when p.estado = 'CANCELADO' then 'PAGADO'
+        when cl.estado = 'EXTRAJUDICIAL' then 'JUDICIAL'
+        when exists (select 1 from cuotas c where c.prestamo_id = p.id and c.estado = 'VENCIDA') then 'MOROSO'
+        else 'VIGENTE' end as estado) e
+   where (p_cliente is null or p.cliente_id = p_cliente)
+     and (p_estado is null or e.estado = p_estado)
+     and (p_sede is null or p.sede_id = p_sede)
+     and (case when coalesce(p_tipo_fecha, 'DESEMBOLSO') = 'DESEMBOLSO'
+               then (p_desde is null or p.fecha_desembolso >= p_desde)
+                and (p_hasta is null or p.fecha_desembolso <= p_hasta)
+               else exists (select 1 from cuotas c where c.prestamo_id = p.id
+                               and (p_desde is null or c.fecha_vencimiento >= p_desde)
+                               and (p_hasta is null or c.fecha_vencimiento <= p_hasta)) end)
+   order by p.fecha_desembolso desc, p.creado_en desc
+   limit greatest(coalesce(p_limite, 200), 1);
+end $$;
+
 drop function if exists tg_cliente_inmutable();
 
 create or replace function tg_prestamo_inmutable() returns trigger language plpgsql as $$
