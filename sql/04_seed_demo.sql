@@ -13,7 +13,7 @@ declare v_t uuid; v_id uuid;
 begin
   select t.id into v_t from trabajadores t join sedes s on s.id = t.sede_id
    where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
-  v_id := fn_registrar_cliente('DNI', p_dni, p_nombres, p_apellidos, '999000111', null, true, v_t, date '2035-12-31');
+  v_id := fn_registrar_cliente(p_dni, p_nombres, p_apellidos, '999000111', null, v_t, date '2035-12-31');
   return v_id;
 end $$;
 

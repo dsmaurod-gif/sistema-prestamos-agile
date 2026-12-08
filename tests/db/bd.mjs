@@ -56,7 +56,7 @@ export async function nuevoCliente(db, ciudad = 'Trujillo') {
   dniSecuencia += 1;
   return valor(
     db,
-    `select fn_registrar_cliente('DNI', $1, 'PRUEBA', 'CLIENTE TEST', '999000111', null, true, $2, date '2035-12-31')`,
+    `select fn_registrar_cliente($1, 'PRUEBA', 'CLIENTE TEST', '999000111', null, $2, date '2035-12-31')`,
     [String(dniSecuencia), t],
   );
 }

@@ -13,19 +13,13 @@ export type Uuid = string;
 // ---------- Funciones (RPC) ----------
 
 export interface RegistrarClienteParams {
-  p_tipo_documento: string;
   p_dni: string;
   p_nombres: string;
   p_apellidos: string;
   p_telefono: string;
   p_direccion: string | null;
-  p_verificado: boolean;
   p_trabajador: Uuid;
   p_dni_caducidad: FechaISO;
-  /** RUC opcional (11 dígitos, empieza con 10 o 20); el cliente se sigue identificando por DNI. */
-  p_ruc?: string | null;
-  /** Obligatoria si se envía p_ruc. */
-  p_razon_social?: string | null;
 }
 
 export interface EvaluarPrestamoParams {
@@ -91,17 +85,6 @@ export interface FuncionesRpc {
   sp_demo_reiniciar: { params: Record<string, never>; respuesta: ResumenReinicioDemo };
 }
 
-// ---------- Edge Function consultar-dni ----------
-
-/** Respuesta de consultar-dni cuando el servicio responde (200). */
-export type RespuestaConsultaDni =
-  { existe: true; nombres: string; apellidos: string } | { existe: false };
-
-/** Respuesta de consultar-ruc cuando el servicio responde (200). */
-export type RespuestaConsultaRuc =
-  | { existe: true; ruc: string; razon_social: string; estado: string; condicion: string }
-  | { existe: false };
-
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------
 
 export interface Sede {
@@ -126,13 +109,10 @@ export interface Cliente {
   apellidos: string;
   telefono: string;
   direccion: string | null;
-  nombre_verificado: boolean;
   estado: EstadoCliente;
   fecha_moroso: FechaISO | null;
   fecha_extrajudicial: FechaISO | null;
   sede_registro_id: number;
-  ruc: string | null;
-  razon_social: string | null;
 }
 
 export interface Cuota {

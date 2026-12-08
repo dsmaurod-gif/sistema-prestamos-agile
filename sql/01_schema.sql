@@ -30,16 +30,12 @@ create table parametros (
 
 create table clientes (
   id                   uuid primary key default gen_random_uuid(),
-  tipo_documento       text not null default 'DNI' check (tipo_documento = 'DNI'),  -- RN-04: solo DNI
   dni                  char(8) not null unique check (dni ~ '^[0-9]{8}$'),
   dni_caducidad        date not null,                    -- el DNI debe estar vigente
   nombres              text not null check (nombres  ~ '^[^0-9]+$' and length(trim(nombres))  > 0),
   apellidos            text not null check (apellidos ~ '^[^0-9]+$' and length(trim(apellidos)) > 0),
   telefono             text not null check (telefono ~ '^[0-9+ ]{7,15}$'),
   direccion            text,
-  nombre_verificado    boolean not null default false,  -- true = validado contra el servicio de identidad
-  ruc                  text check (ruc ~ '^[0-9]{11}$'),
-  razon_social         text,
   estado               text not null default 'AL_DIA' check (estado in ('AL_DIA','MOROSO','EXTRAJUDICIAL')),
   fecha_moroso         date,
   fecha_extrajudicial  date,
@@ -49,7 +45,6 @@ create table clientes (
 );
 create index ix_clientes_nombre on clientes (apellidos, nombres);
 create index ix_clientes_estado on clientes (estado);
-create index ix_clientes_ruc on clientes (ruc) where ruc is not null;
 
 create table prestamos (
   id                uuid primary key default gen_random_uuid(),

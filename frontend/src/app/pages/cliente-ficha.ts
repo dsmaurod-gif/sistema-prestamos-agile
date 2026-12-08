@@ -68,9 +68,6 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
                 <span class="rounded-full px-2.5 py-0.5 text-sm font-semibold" [class]="estadoBadge(c.estado)">
                   {{ estadoTexto(c.estado) }}
                 </span>
-                @if (!c.nombre_verificado) {
-                  <span class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700">⚠ No verificado</span>
-                }
               </div>
               <div class="mt-2 flex flex-wrap gap-4 text-sm text-slate-600">
                 <span>DNI: <strong class="font-mono text-slate-900">{{ c.dni }}</strong></span>
@@ -80,12 +77,6 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
                 }
                 <span>Vence DNI: <strong class="text-slate-900">{{ c.dni_caducidad | fecha }}</strong></span>
               </div>
-              @if (c.ruc) {
-                <div class="mt-1 text-sm text-slate-500">
-                  RUC: <strong class="font-mono text-slate-700">{{ c.ruc }}</strong>
-                  @if (c.razon_social) { — {{ c.razon_social }} }
-                </div>
-              }
             </div>
 
             <!-- Tope de crédito -->
