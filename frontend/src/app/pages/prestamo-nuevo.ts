@@ -1,5 +1,5 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Cliente, EvaluacionPrestamo } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
@@ -155,6 +155,7 @@ export class PrestamoNuevo implements OnInit {
   private readonly clientes = inject(ClientesService);
   private readonly prestamos = inject(PrestamosService);
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
 
   protected readonly busqueda = signal('');
   protected readonly resultados = signal<Cliente[]>([]);
@@ -179,6 +180,9 @@ export class PrestamoNuevo implements OnInit {
       const hoy = await this.prestamos.fechaSistema();
       this.hoy.set(hoy);
       this.fechaDesembolso.set(hoy);
+      // Desde la ficha del cliente se llega con ?cliente=<id>: queda seleccionado
+      const clienteId = this.ruta.snapshot.queryParamMap.get('cliente');
+      if (clienteId) this.clienteSeleccionado.set(await this.clientes.obtener(clienteId));
     } catch (error) {
       this.errorEvaluacion.set(mensajeDeError(error));
     }
