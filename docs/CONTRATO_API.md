@@ -1,6 +1,6 @@
 # Contrato de la API (lo que el frontend puede llamar)
 
-**Versión 2.0 · 08/12/2026**
+**Versión 2.1 · 08/12/2026** · Decisiones de negocio: `docs/04_requerimientos_funcionales_clarificados.md` §5
 
 La base de datos tiene las **reglas de negocio**. El frontend **no las reimplementa**: llama a estas funciones con `supabase.rpc()` (siempre desde `frontend/src/app/services/`) y muestra lo que devuelven.
 Los errores de regla llegan en `error.message` con texto listo para mostrar al usuario (en español).
@@ -62,7 +62,7 @@ Cronograma con lo calculado a la fecha del sistema: `pagado, saldo_cuota, mora, 
 
 ### `fn_cartera_inicio(p_sede int default null, p_todas boolean default false)` → tabla
 Pantalla `/inicio`: `bloque (MES | MOROSO), color (ROJO | AMARILLO | VERDE | NEUTRO), prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede, cuota_numero, fecha_vencimiento, dias_atraso, monto_exigible`.
-- `MES`: préstamo vigente de cliente al día, sin vencidas, cuya próxima cuota vence en el mes actual. `MOROSO`: con al menos una cuota vencida.
+- `MES`: préstamo vigente sin cuotas vencidas cuya próxima cuota vence en el mes actual (aunque el cliente sea moroso por otro préstamo). `MOROSO`: con al menos una cuota vencida.
 - Excluye préstamos cancelados, clientes extrajudiciales, otras sedes y cuotas de meses futuros sin mora.
 - Sin parámetros = sede del usuario. Solo el `ASESOR` puede pasar otra `p_sede` o `p_todas = true`.
 

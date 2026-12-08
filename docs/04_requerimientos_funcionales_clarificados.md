@@ -123,3 +123,17 @@ Cada registro visible en las tablas de la pantalla principal debe mostrar un ind
   - Referencia del préstamo y número(s) de cuota(s) afectada(s).
   - Tipo de operación (**Pago total** o **Amortización**) y medio de pago (**Efectivo**, **Yape** o **Transferencia**).
   - Desglose del importe pagado (capital, interés y mora si corresponde), monto total recibido y **saldo pendiente restante** (o indicación de préstamo cancelado si se liquidó por completo).
+
+---
+
+## 5. Decisiones confirmadas (08/12/2026)
+
+Puntos que la especificación no definía, confirmados por el equipo:
+
+1. **Roles y sedes:** `TRABAJADOR` y `ADMIN` ven en `/inicio` solo su sede; el `ASESOR` puede elegir otra sede o "Todas las sedes". Cualquier usuario consulta y cobra préstamos de cualquier sede desde `/prestamos` (punto 1.4). La restricción de `/inicio` se valida en la base de datos.
+2. **Bloque del mes:** se evalúa por préstamo. Un préstamo sin cuotas vencidas cuya próxima cuota vence este mes aparece aunque su cliente esté `MOROSO` por otro préstamo.
+3. **Préstamos con fecha pasada:** las cuotas que ya vencieron al registrarlo quedan `VENCIDA` y cobran mora desde el día siguiente a su vencimiento.
+4. **Base de la mora:** 1% diario simple (no compuesto) sobre lo que falta pagar de la cuota (capital + interés).
+5. **Semana calendario:** de lunes a domingo.
+6. **Color negro:** dura 5 segundos y solo en la pantalla donde se registró el pago.
+7. **Pago total:** cubre lo exigible hoy (todo lo vencido con su mora o, sin vencidas, la próxima cuota) o cancela el préstamo completo. No se eligen cuotas sueltas, porque el orden de prelación aplica siempre lo más antiguo primero.
