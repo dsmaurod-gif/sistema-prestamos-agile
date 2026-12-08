@@ -280,6 +280,8 @@ Como equipo, queremos datos de ejemplo y una fecha simulada, para demostrar moro
 
 ### Épica 7 — Capital diario (v1.4)
 
+> **No implementada en esta versión.** La especificación vigente (`docs/04_requerimientos_funcionales_clarificados.md`) no incluye el capital diario ni vaciar/restaurar datos; HU-24, HU-25 y HU-T2 quedan como propuesta.
+
 **HU-24 · Solicitar capital del día** (M · RF-31 · RN-31)
 Como trabajador, quiero solicitar al inicio de la jornada el capital que necesito, para contar con saldo para los préstamos del día.
 - **CA1** Solo el rol Trabajador ve la opción "Solicitud de capital" y puede solicitar; el administrador no.
