@@ -35,12 +35,6 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/prestamos').then((m) => m.Prestamos),
       },
       {
-        path: 'reportes',
-        title: 'Reportes',
-        canActivate: [rolGuard('ADMIN')],
-        loadComponent: () => import('./pages/reportes').then((m) => m.Reportes),
-      },
-      {
         path: 'demo',
         title: 'Modo demostración',
         canActivate: [rolGuard('ADMIN')],

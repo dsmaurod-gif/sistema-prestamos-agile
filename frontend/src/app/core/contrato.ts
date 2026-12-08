@@ -68,42 +68,6 @@ export interface DeudaCliente {
   vencimiento_mas_antiguo: FechaISO | null;
 }
 
-export interface ReporteMorososParams {
-  p_sede: number | null;
-}
-
-export interface FilaReporteMorosos {
-  dni: string;
-  cliente: string;
-  telefono: string;
-  estado: EstadoCliente;
-  fecha_moroso: FechaISO | null;
-  cuotas_vencidas: number;
-  dias_atraso: number;
-  deuda_vencida: number;
-  mora: number;
-  total_a_regularizar: number;
-  ultimo_pago: FechaISO | null;
-  sedes: string | null;
-}
-
-export interface ReporteSedesParams {
-  p_desde: FechaISO | null;
-  p_hasta: FechaISO | null;
-}
-
-export interface FilaReporteSedes {
-  sede: string;
-  clientes_nuevos: number;
-  prestamos_otorgados: number;
-  capital_colocado: number;
-  capital_vigente: number;
-  intereses_proyectados: number;
-  ingresos_cobrados: number;
-  clientes_morosos: number;
-  clientes_extrajudiciales: number;
-}
-
 export interface ActualizarEstadosParams {
   p_cliente: Uuid | null;
 }
@@ -121,8 +85,6 @@ export interface FuncionesRpc {
   fn_evaluar_prestamo: { params: EvaluarPrestamoParams; respuesta: EvaluacionPrestamo };
   fn_aprobar_prestamo: { params: AprobarPrestamoParams; respuesta: Uuid };
   fn_deuda_cliente: { params: ClienteParams; respuesta: DeudaCliente[] };
-  fn_reporte_morosos: { params: ReporteMorososParams; respuesta: FilaReporteMorosos[] };
-  fn_reporte_sedes: { params: ReporteSedesParams; respuesta: FilaReporteSedes[] };
   fn_actualizar_estados: { params: ActualizarEstadosParams; respuesta: null };
   fn_capital_vigente: { params: ClienteParams; respuesta: number };
   /** Solo ADMIN: reinicia los datos de demostración (sql/09_demo_reiniciar.sql). */
@@ -210,22 +172,6 @@ export interface PrestamoDetalle extends PrestamoConCuotas {
 /** Préstamo con su cliente y la sede, para el listado (HU-10). */
 export interface PrestamoListado extends Prestamo {
   clientes: Cliente;
-  sedes: Pick<Sede, 'nombre'> | null;
-}
-
-export interface RegistroBitacora {
-  fecha: string;
-  accion: string;
-  entidad: string;
-  entidad_id: Uuid | null;
-  detalle: Record<string, unknown> | null;
-  trabajador_id: Uuid | null;
-  sede_id: number | null;
-}
-
-/** Fila de la bitácora con el nombre de la trabajadora y de la sede (HU-16). */
-export interface RegistroBitacoraDetallado extends RegistroBitacora {
-  trabajadores: { nombre: string } | null;
   sedes: Pick<Sede, 'nombre'> | null;
 }
 

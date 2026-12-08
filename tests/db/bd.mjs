@@ -8,7 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** Orden de ejecución en una base nueva (ver README). */
-export const SCRIPTS = ['01_schema.sql', '02_funciones.sql', '03_seed_base.sql', '08_ajustes_v1_3.sql', '09_demo_reiniciar.sql', '10_fix_reporte_sede.sql'];
+export const SCRIPTS = ['01_schema.sql', '02_funciones.sql', '03_seed_base.sql', '08_ajustes_v1_3.sql', '09_demo_reiniciar.sql'];
 
 // Supabase trae el esquema auth; aquí se simula auth.uid() leyendo la sesión de la prueba.
 const AUTH_STUB = `

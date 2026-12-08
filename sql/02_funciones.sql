@@ -7,6 +7,7 @@
 drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boolean,uuid);
 drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid);
 drop function if exists fn_reporte_sedes(date,date);
+drop function if exists fn_reporte_morosos(int);
 
 -- ---------- Utilitarios ----------
 create or replace function fn_param_txt(p_clave text) returns text
@@ -170,28 +171,6 @@ begin
   return query select * from fn_deuda_calc(p_cliente);
 end $$;
 
--- Reporte de morosos y extrajudiciales (HU-15), listo para exportar a CSV
-create or replace function fn_reporte_morosos(p_sede int default null)
-returns table (dni text, cliente text, telefono text, estado text, fecha_moroso date,
-               cuotas_vencidas int, dias_atraso int, deuda_vencida numeric, mora numeric,
-               total_a_regularizar numeric, ultimo_pago date, sedes text)
-language plpgsql as $$
-#variable_conflict use_column
-begin
-  perform fn_actualizar_estados(null);
-  return query
-  select cl.dni::text, cl.apellidos || ', ' || cl.nombres, cl.telefono, cl.estado, cl.fecha_moroso,
-         d.cuotas_vencidas, d.dias_atraso, d.deuda_vencida, d.mora, d.total_a_regularizar,
-         (select max(c.fecha_pago) from cuotas c join prestamos p on p.id = c.prestamo_id where p.cliente_id = cl.id),
-         (select string_agg(distinct s.nombre, ', ') from prestamos p join sedes s on s.id = p.sede_id
-           where p.cliente_id = cl.id and p.estado = 'VIGENTE')
-    from clientes cl cross join lateral fn_deuda_calc(cl.id) d
-   where cl.estado in ('MOROSO','EXTRAJUDICIAL')
-     and (p_sede is null or exists (select 1 from prestamos p where p.cliente_id = cl.id
-                                      and p.estado = 'VIGENTE' and p.sede_id = p_sede))
-   order by cl.estado, d.dias_atraso desc;
-end $$;
-
 -- ---------- Registrar cliente (HU-03, HU-04) ----------
 create or replace function fn_registrar_cliente(
   p_tipo_documento text, p_dni text, p_nombres text, p_apellidos text,
@@ -339,38 +318,6 @@ begin
   values (v_t.id, v_t.sede_id, 'APROBAR_PRESTAMO', 'prestamo', v_id,
           jsonb_build_object('cliente_id', p_cliente, 'monto', p_monto, 'plazo', p_plazo, 'cliente_conforme', true));
   return v_id;
-end $$;
-
--- ---------- Reporte por sede (HU-17) ----------
--- ingresos_cobrados = dinero de cuotas marcadas como pagadas (con el módulo de pagos serán los reales)
-create or replace function fn_reporte_sedes(p_desde date default null, p_hasta date default null)
-returns table (sede text, clientes_nuevos bigint, prestamos_otorgados bigint,
-               capital_colocado numeric, capital_vigente numeric, intereses_proyectados numeric,
-               ingresos_cobrados numeric, clientes_morosos bigint, clientes_extrajudiciales bigint)
-language plpgsql as $$
-#variable_conflict use_column
-begin
-  perform fn_actualizar_estados(null);
-  return query
-  select s.nombre,
-    (select count(*) from clientes c where c.sede_registro_id = s.id
-        and (p_desde is null or c.creado_en::date >= p_desde) and (p_hasta is null or c.creado_en::date <= p_hasta)),
-    (select count(*) from prestamos p where p.sede_id = s.id
-        and (p_desde is null or p.fecha_desembolso >= p_desde) and (p_hasta is null or p.fecha_desembolso <= p_hasta)),
-    (select coalesce(sum(p.monto),0) from prestamos p where p.sede_id = s.id
-        and (p_desde is null or p.fecha_desembolso >= p_desde) and (p_hasta is null or p.fecha_desembolso <= p_hasta)),
-    (select coalesce(sum(c.capital),0) from cuotas c join prestamos p on p.id = c.prestamo_id
-        where p.sede_id = s.id and p.estado = 'VIGENTE' and c.estado <> 'PAGADA'),
-    (select coalesce(sum(c.interes),0) from cuotas c join prestamos p on p.id = c.prestamo_id
-        where p.sede_id = s.id and p.estado = 'VIGENTE' and c.estado <> 'PAGADA'),
-    (select coalesce(sum(c.cuota),0) from cuotas c join prestamos p on p.id = c.prestamo_id
-        where p.sede_id = s.id and c.estado = 'PAGADA'
-          and (p_desde is null or c.fecha_pago >= p_desde) and (p_hasta is null or c.fecha_pago <= p_hasta)),
-    (select count(distinct cl.id) from clientes cl join prestamos p on p.cliente_id = cl.id
-        where p.sede_id = s.id and p.estado = 'VIGENTE' and cl.estado = 'MOROSO'),
-    (select count(distinct cl.id) from clientes cl join prestamos p on p.cliente_id = cl.id
-        where p.sede_id = s.id and p.estado = 'VIGENTE' and cl.estado = 'EXTRAJUDICIAL')
-  from sedes s order by s.id;
 end $$;
 
 -- ---------- Protecciones (inmutabilidad) ----------

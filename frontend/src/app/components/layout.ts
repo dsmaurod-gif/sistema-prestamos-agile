@@ -16,7 +16,6 @@ const OPCIONES: Opcion[] = [
   { ruta: '/clientes', texto: 'Clientes' },
   { ruta: '/prestamos/nuevo', texto: 'Nuevo préstamo' },
   { ruta: '/prestamos', texto: 'Préstamos' },
-  { ruta: '/reportes', texto: 'Reportes', soloAdmin: true },
   { ruta: '/demo', texto: 'Modo demostración', soloAdmin: true },
 ];
 
