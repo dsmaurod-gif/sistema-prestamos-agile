@@ -99,7 +99,7 @@ const fechaHora = new Intl.DateTimeFormat('es-PE', {
         </table>
       </article>
       <div class="mt-3 flex justify-end">
-        <button type="button" (click)="imprimir()" class="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+        <button type="button" (click)="imprimir()" class="rounded-xl bg-vino-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-vino-800">
           Imprimir comprobante
         </button>
       </div>

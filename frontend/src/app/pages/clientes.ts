@@ -19,8 +19,8 @@ import { ClientesService } from '../services/clientes.service';
 type Vista = 'buscar' | 'registrar';
 
 const ESTADO_ESTILO: Record<EstadoCliente, string> = {
-  AL_DIA: 'bg-green-100 text-green-800',
-  MOROSO: 'bg-amber-100 text-amber-800',
+  AL_DIA: 'bg-emerald-100 text-emerald-800',
+  MOROSO: 'bg-amber-100 text-amber-900',
   EXTRAJUDICIAL: 'bg-red-100 text-red-800',
 };
 
@@ -31,7 +31,7 @@ const ESTADO_TEXTO: Record<EstadoCliente, string> = {
 };
 
 const CAMPO =
-  'mt-1 block w-full rounded border border-slate-300 px-3 py-2 text-slate-900 disabled:bg-slate-50';
+  'mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-vino-500 focus:ring-4 focus:ring-vino-100 disabled:bg-slate-50';
 
 /** Buscar clientes y registrar uno nuevo (DNI). Las reglas las valida la base de datos. */
 @Component({
@@ -39,54 +39,58 @@ const CAMPO =
   imports: [FormsModule, RouterLink, Aviso],
   template: `
     <div class="space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <h1 class="text-2xl font-semibold text-slate-900">Clientes</h1>
-        <nav class="flex gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+      <header class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-widest text-vino-700">Clientes</p>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Clientes</h1>
+          <p class="mt-1 text-slate-500">Busca un cliente por DNI o nombre, o registra uno nuevo.</p>
+        </div>
+        <nav class="flex gap-1 rounded-xl bg-slate-100 p-1">
           <button id="tab-buscar" type="button" (click)="cambiarVista('buscar')" [class]="pestana('buscar')">Buscar</button>
           <button id="tab-registrar" type="button" (click)="cambiarVista('registrar')" [class]="pestana('registrar')">+ Registrar</button>
         </nav>
-      </div>
+      </header>
 
       @if (vista() === 'buscar') {
         <div class="space-y-4">
-          <form (ngSubmit)="buscar()" class="flex gap-2" novalidate>
+          <form (ngSubmit)="buscar()" class="flex gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" novalidate>
             <input id="input-busqueda-cliente" type="search" name="q" [(ngModel)]="consulta"
               placeholder="DNI, nombre o apellido…" maxlength="60" autocomplete="off" [disabled]="buscando()"
-              class="flex-1 rounded border border-slate-300 px-3 py-2 text-slate-900" />
+              class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-vino-500 focus:ring-4 focus:ring-vino-100" />
             <button id="btn-buscar-cliente" type="submit" [disabled]="buscando() || !consulta.trim()"
-              class="rounded bg-slate-700 px-5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              class="rounded-xl bg-vino-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-vino-700/25 transition hover:bg-vino-800 disabled:opacity-50 disabled:shadow-none">
               {{ buscando() ? 'Buscando…' : 'Buscar' }}
             </button>
           </form>
           <app-aviso [mensaje]="errorBuscar()" />
 
           @if (encontrados().length > 0) {
-            <div class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table class="w-full text-sm">
                 <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <tr><th class="px-4 py-3">DNI</th><th class="px-4 py-3">Apellidos y nombres</th><th class="px-4 py-3">Teléfono</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3"></th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   @for (c of encontrados(); track c.id) {
-                    <tr>
+                    <tr class="transition hover:bg-vino-50/40">
                       <td class="px-4 py-3 font-mono">{{ c.dni }}</td>
                       <td class="px-4 py-3 font-medium text-slate-900">{{ c.apellidos }}, {{ c.nombres }}</td>
                       <td class="px-4 py-3 text-slate-600">{{ c.telefono }}</td>
                       <td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" [class]="estadoEstilo(c.estado)">{{ estadoTexto(c.estado) }}</span></td>
-                      <td class="px-4 py-3 text-right"><a [routerLink]="['/clientes', c.id]" class="text-slate-600 hover:underline">Ver ficha →</a></td>
+                      <td class="px-4 py-3 text-right"><a [routerLink]="['/clientes', c.id]" class="font-semibold text-vino-700 hover:text-vino-900">Ver ficha →</a></td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
           } @else if (buscado() && !buscando() && !errorBuscar()) {
-            <p class="rounded-lg border border-slate-200 bg-slate-50 px-6 py-10 text-center text-slate-500">No se encontraron clientes.</p>
+            <p class="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-slate-500 shadow-sm">No se encontraron clientes.</p>
           }
         </div>
       }
 
       @if (vista() === 'registrar') {
-        <form (ngSubmit)="registrar()" class="mx-auto max-w-lg space-y-4" novalidate>
+        <form (ngSubmit)="registrar()" class="mx-auto max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
           <app-aviso [mensaje]="errorReg()" />
           <label class="block text-sm font-medium text-slate-700">DNI
             <input id="inp-dni" name="dni" inputmode="numeric" maxlength="8" autocomplete="off" [value]="dni"
@@ -114,7 +118,7 @@ const CAMPO =
               (input)="direccion = limpiarCampo($event, limpiarDireccion)" [class]="campo" />
           </label>
           <button id="btn-registrar-cliente" type="submit" [disabled]="registrando() || !puedeRegistrar()"
-            class="w-full rounded bg-slate-900 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+            class="w-full rounded-xl bg-vino-700 py-3 text-sm font-semibold text-white shadow-lg shadow-vino-700/25 transition hover:bg-vino-800 disabled:opacity-50 disabled:shadow-none">
             {{ registrando() ? 'Registrando…' : 'Registrar cliente' }}
           </button>
         </form>
@@ -154,8 +158,8 @@ export class Clientes {
 
   protected pestana(v: Vista): string {
     return this.vista() === v
-      ? 'rounded-md bg-white px-4 py-1.5 text-sm font-medium text-slate-900 shadow-sm'
-      : 'px-4 py-1.5 text-sm text-slate-600 hover:text-slate-900';
+      ? 'rounded-lg bg-vino-700 px-4 py-2 text-sm font-semibold text-white shadow'
+      : 'rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-white';
   }
 
   protected estadoEstilo(e: EstadoCliente): string {

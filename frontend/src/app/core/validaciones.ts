@@ -73,3 +73,17 @@ export function telefonoValido(valor: string): boolean {
 export function correoValido(valor: string): boolean {
   return CORREO.test(valor);
 }
+
+/**
+ * Quita las tildes y diéresis (á, é, í, ó, ú, ü) para comparar nombres sin importar cómo se escribieron.
+ * La ñ se conserva: es otra letra ("PEÑA" no es "PENA").
+ */
+export function sinTildes(valor: string): string {
+  return valor
+    .replace(/ñ/g, '')
+    .replace(/Ñ/g, '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(//g, 'ñ')
+    .replace(//g, 'Ñ');
+}

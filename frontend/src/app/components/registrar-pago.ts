@@ -22,7 +22,7 @@ export interface PagoRegistrado {
   selector: 'app-registrar-pago',
   imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago],
   template: `
-    <section class="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-label="Registrar pago">
+    <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
       <app-aviso [mensaje]="error()" />
 
@@ -62,7 +62,7 @@ export interface PagoRegistrado {
         </div>
 
           @if (pagoId()) {
-            <button type="button" (click)="nuevoPago()" class="text-sm text-sky-700 underline hover:no-underline">Registrar otro pago</button>
+            <button type="button" (click)="nuevoPago()" class="text-sm text-vino-700 underline hover:no-underline">Registrar otro pago</button>
           } @else {
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium text-slate-700">Tipo de operación</legend>
@@ -87,11 +87,11 @@ export interface PagoRegistrado {
             <span class="text-sm font-medium text-slate-700">Monto (S/)</span>
             <input id="inp-monto-pago" type="number" min="0.01" step="0.01" inputmode="decimal"
               [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION'" (input)="cambiarMonto($event)"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm read-only:bg-slate-50" />
+              class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm read-only:bg-slate-50" />
           </label>
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Medio de pago</span>
-            <select id="sel-medio-pago" [value]="medio()" (change)="cambiarMedio($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+            <select id="sel-medio-pago" [value]="medio()" (change)="cambiarMedio($event)" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
               <option value="">Seleccione…</option>
               @for (m of medios; track m.valor) {
                 <option [value]="m.valor">{{ m.texto }}</option>
@@ -103,7 +103,7 @@ export interface PagoRegistrado {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
         }
         <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
-          class="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50">
+          class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
           {{ guardando() ? 'Registrando…' : 'Registrar pago' }}
         </button>
           }

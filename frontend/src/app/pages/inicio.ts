@@ -41,14 +41,15 @@ const ESTILO: Record<ColorFila, { texto: string; fila: string; etiqueta: string 
     <div class="space-y-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-semibold text-slate-900">Inicio</h1>
-          <p class="mt-1 text-sm text-slate-600">Cartera de {{ nombreSede() }} al {{ hoyTexto() }}.</p>
+          <p class="text-xs font-semibold uppercase tracking-widest text-vino-700">Inicio</p>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Cartera del mes</h1>
+          <p class="mt-1 text-slate-500">Cartera de {{ nombreSede() }} al {{ hoyTexto() }}.</p>
         </div>
         <div class="flex flex-wrap items-end gap-3">
           @if (esAsesor()) {
             <label class="block">
               <span class="text-sm font-medium text-slate-700">Sede</span>
-              <select id="sel-sede-inicio" [value]="sede()" (change)="cambiarSede($event)" class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm">
+              <select id="sel-sede-inicio" [value]="sede()" (change)="cambiarSede($event)" class="mt-1.5 block rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100">
                 @for (s of sedes(); track s.id) {
                   <option [value]="s.id">{{ s.nombre }}</option>
                 }
@@ -56,7 +57,7 @@ const ESTILO: Record<ColorFila, { texto: string; fila: string; etiqueta: string 
               </select>
             </label>
           }
-          <a routerLink="/prestamos" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Ver más</a>
+          <a routerLink="/prestamos" class="rounded-xl bg-vino-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-vino-700/25 transition hover:bg-vino-800">Ver más</a>
         </div>
       </div>
 
@@ -65,7 +66,7 @@ const ESTILO: Record<ColorFila, { texto: string; fila: string; etiqueta: string 
       @if (cobrando(); as id) {
         <div class="space-y-2">
           <div class="flex justify-end">
-            <button type="button" (click)="cobrando.set(null)" class="text-sm text-sky-700 underline hover:no-underline">Cerrar cobro</button>
+            <button type="button" (click)="cobrando.set(null)" class="text-sm font-semibold text-vino-700 hover:text-vino-900">Cerrar cobro</button>
           </div>
           <app-registrar-pago [prestamoId]="id" (pagado)="alPagar($event)" />
         </div>
@@ -73,8 +74,8 @@ const ESTILO: Record<ColorFila, { texto: string; fila: string; etiqueta: string 
 
       <div class="grid gap-6 lg:grid-cols-2">
         @for (b of bloques; track b.id) {
-          <section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm" [attr.aria-label]="b.titulo">
-            <header class="border-b border-slate-200 px-4 py-3">
+          <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" [attr.aria-label]="b.titulo">
+            <header class="border-b border-slate-100 px-5 py-4">
               <h2 class="font-semibold text-slate-900">{{ b.titulo }}</h2>
               <p class="text-xs text-slate-500">{{ b.ayuda }}</p>
             </header>
@@ -103,8 +104,8 @@ const ESTILO: Record<ColorFila, { texto: string; fila: string; etiqueta: string 
                     <span class="rounded-full px-2.5 py-1 text-xs font-semibold" [class]="estilo(f.color).etiqueta">{{ estilo(f.color).texto }}</span>
                     @if (f.color !== 'NEGRO') {
                       <div class="flex gap-2">
-                        <button type="button" (click)="cobrar(f.prestamo_id)" class="rounded-md bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-600">Cobrar</button>
-                        <a [routerLink]="['/prestamos']" [queryParams]="{ id: f.prestamo_id }" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs hover:bg-slate-50">Detalle</a>
+                        <button type="button" (click)="cobrar(f.prestamo_id)" class="rounded-lg bg-vino-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-vino-800">Cobrar</button>
+                        <a [routerLink]="['/prestamos']" [queryParams]="{ id: f.prestamo_id }" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-vino-300 hover:bg-vino-50 hover:text-vino-800">Detalle</a>
                       </div>
                     }
                   </li>

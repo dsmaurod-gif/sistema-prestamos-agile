@@ -5,6 +5,7 @@ import {
   limpiarNombre,
   limpiarTelefono,
   limpiarTexto,
+  sinTildes,
   soloDigitos,
 } from './validaciones';
 
@@ -38,5 +39,10 @@ describe('validaciones de formularios', () => {
     expect(errorDni('12345678')).toBeNull();
     expect(errorTelefono('812345678')).toMatch(/empezar con 9/);
     expect(errorTelefono('912345678')).toBeNull();
+  });
+
+  it('sinTildes quita tildes y diéresis pero conserva la ñ', () => {
+    expect(sinTildes('Sebastián Güémez')).toBe('Sebastian Guemez');
+    expect(sinTildes('PEÑA Muñoz')).toBe('PEÑA Muñoz');
   });
 });
