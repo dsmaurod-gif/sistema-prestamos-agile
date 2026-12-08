@@ -246,12 +246,6 @@ export interface PrestamoDetalle extends PrestamoConCuotas {
   clientes: Cliente;
 }
 
-/** Préstamo con su cliente y la sede, para el listado (HU-10). */
-export interface PrestamoListado extends Prestamo {
-  clientes: Cliente;
-  sedes: Pick<Sede, 'nombre'> | null;
-}
-
 export interface Parametro {
   clave: string;
   valor: string;

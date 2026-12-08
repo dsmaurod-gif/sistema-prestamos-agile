@@ -6,9 +6,10 @@ import { RegistrarPago } from '../components/registrar-pago';
 import {
   Cliente,
   Cuota,
+  EstadoCartera,
   EstadoPrestamo,
   PrestamoDetalle,
-  PrestamoListado,
+  PrestamoHistorial,
   Sede,
 } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
@@ -17,7 +18,21 @@ import { limpiarCampo, limpiarNombre, soloDigitos } from '../core/validaciones';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
 
-type FiltroEstado = '' | EstadoPrestamo;
+type FiltroEstado = '' | EstadoCartera;
+type TipoFecha = 'DESEMBOLSO' | 'VENCIMIENTO';
+
+const TEXTO_ESTADO: Record<EstadoCartera, string> = {
+  VIGENTE: 'Vigente',
+  MOROSO: 'Moroso',
+  PAGADO: 'Pagado',
+  JUDICIAL: 'Judicial',
+};
+const CLASE_ESTADO: Record<EstadoCartera, string> = {
+  VIGENTE: 'bg-emerald-100 text-emerald-800',
+  MOROSO: 'bg-red-100 text-red-800',
+  PAGADO: 'bg-slate-100 text-slate-700',
+  JUDICIAL: 'bg-amber-100 text-amber-900',
+};
 
 /** Máximo de préstamos que trae el listado (el resto se alcanza con los filtros). */
 const LIMITE_LISTADO = 200;
@@ -26,7 +41,7 @@ const LIMITE_LISTADO = 200;
 const limpiarBusquedaCliente = (valor: string): string =>
   /^\s*\d/.test(valor) ? soloDigitos(valor, 8) : limpiarNombre(valor, 60);
 
-/** HU-10: listado filtrable de préstamos y detalle con cronograma (HU-08). */
+/** HU-10 / requisito 1.4: historial filtrable ("Ver más" de /inicio), detalle con cronograma y pagos. */
 @Component({
   selector: 'app-pagina-prestamos',
   imports: [Aviso, RouterLink, ContratoPrestamo, RegistrarPago],
@@ -34,7 +49,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
     <div class="space-y-6">
       <div>
         <h1 class="text-2xl font-semibold text-slate-900">Préstamos</h1>
-        <p class="mt-1 text-sm text-slate-600">Consulta préstamos de todas las sedes y revisa su cronograma.</p>
+        <p class="mt-1 text-sm text-slate-600">Historial de todas las sedes: vigentes, morosos, pagados y judiciales.</p>
       </div>
 
       <app-aviso [mensaje]="error()" />
@@ -45,7 +60,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
           <button type="button" (click)="limpiarFiltros()" class="text-sm text-sky-700 underline hover:no-underline">Limpiar filtros</button>
         </div>
 
-        <div class="mt-4 grid gap-4 md:grid-cols-4 md:items-end">
+        <div class="mt-4 grid gap-4 md:grid-cols-4 md:items-start">
           <label class="block md:col-span-2">
             <span class="text-sm font-medium text-slate-700">Cliente (DNI o nombre)</span>
             <div class="mt-1 flex gap-2">
@@ -56,20 +71,40 @@ const limpiarBusquedaCliente = (valor: string): string =>
           </label>
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Estado</span>
-            <select [value]="estadoFiltro()" (change)="cambiarEstado($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200">
+            <select id="sel-estado" [value]="estadoFiltro()" (change)="cambiarEstado($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200">
               <option value="">Todos</option>
               <option value="VIGENTE">Vigente</option>
-              <option value="CANCELADO">Cancelado</option>
+              <option value="MOROSO">Moroso</option>
+              <option value="PAGADO">Pagado</option>
+              <option value="JUDICIAL">Judicial</option>
             </select>
           </label>
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Sede</span>
-            <select [value]="sedeFiltro() ?? ''" (change)="cambiarSede($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200">
+            <select id="sel-sede" [value]="sedeFiltro() ?? ''" (change)="cambiarSede($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200">
               <option value="">Todas las sedes</option>
               @for (sede of sedes(); track sede.id) {
                 <option [value]="sede.id">{{ sede.nombre }}</option>
               }
             </select>
+          </label>
+        </div>
+
+        <div class="mt-4 grid gap-4 md:grid-cols-4 md:items-end">
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Fecha de</span>
+            <select id="sel-tipo-fecha" [value]="tipoFecha()" (change)="cambiarTipoFecha($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+              <option value="DESEMBOLSO">Desembolso</option>
+              <option value="VENCIMIENTO">Vencimiento de cuota</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Desde</span>
+            <input id="inp-desde" type="date" [value]="desde()" (change)="cambiarFecha($event, 'desde')" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Hasta</span>
+            <input id="inp-hasta" type="date" [value]="hasta()" (change)="cambiarFecha($event, 'hasta')" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
           </label>
         </div>
 
@@ -137,14 +172,14 @@ const limpiarBusquedaCliente = (valor: string): string =>
                 @for (prestamo of prestamos(); track prestamo.id) {
                   <tr>
                     <td class="px-5 py-3">
-                      <p class="font-medium text-slate-900">{{ prestamo.clientes.nombres }} {{ prestamo.clientes.apellidos }}</p>
-                      <p class="text-xs text-slate-500">DNI {{ prestamo.clientes.dni }}</p>
+                      <p class="font-medium text-slate-900">{{ prestamo.nombres }} {{ prestamo.apellidos }}</p>
+                      <p class="text-xs text-slate-500">DNI {{ prestamo.dni }}</p>
                     </td>
-                    <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ prestamo.sedes?.nombre ?? '—' }}</td>
+                    <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ prestamo.sede }}</td>
                     <td class="whitespace-nowrap px-5 py-3 text-right text-slate-900">{{ monto(prestamo.monto) }}</td>
                     <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ prestamo.plazo_meses }} meses</td>
                     <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ fecha(prestamo.fecha_desembolso) }}</td>
-                    <td class="whitespace-nowrap px-5 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" [class]="estadoClase(prestamo.estado)">{{ estado(prestamo.estado) }}</span></td>
+                    <td class="whitespace-nowrap px-5 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" [class]="claseEstadoCartera(prestamo.estado)">{{ textoEstadoCartera(prestamo.estado) }}</span></td>
                     <td class="whitespace-nowrap px-5 py-3 text-right"><a [routerLink]="['/prestamos']" [queryParams]="{ id: prestamo.id }" class="font-medium text-sky-700 hover:text-sky-900">Ver detalle</a></td>
                   </tr>
                 }
@@ -193,7 +228,7 @@ export class Prestamos implements OnInit {
   private readonly clientesService = inject(ClientesService);
   private readonly prestamosService = inject(PrestamosService);
 
-  protected readonly prestamos = signal<PrestamoListado[]>([]);
+  protected readonly prestamos = signal<PrestamoHistorial[]>([]);
   protected readonly sedes = signal<Sede[]>([]);
   protected readonly detalle = signal<PrestamoDetalle | null>(null);
   protected readonly resultadosClientes = signal<Cliente[]>([]);
@@ -201,6 +236,9 @@ export class Prestamos implements OnInit {
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
   protected readonly sedeFiltro = signal<number | null>(null);
+  protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
+  protected readonly desde = signal('');
+  protected readonly hasta = signal('');
   protected readonly cargando = signal(false);
   protected readonly buscandoCliente = signal(false);
   protected readonly clientesSinResultados = signal(false);
@@ -230,14 +268,15 @@ export class Prestamos implements OnInit {
     this.cargando.set(true);
     this.error.set(null);
     try {
-      const filas = await this.prestamosService.listar(
-        {
-          estado: this.estadoFiltro() || undefined,
-          sedeId: this.sedeFiltro() ?? undefined,
-          clienteId: this.clienteFiltro()?.id,
-        },
-        LIMITE_LISTADO,
-      );
+      const filas = await this.prestamosService.buscar({
+        p_cliente: this.clienteFiltro()?.id ?? null,
+        p_estado: this.estadoFiltro() || null,
+        p_sede: this.sedeFiltro(),
+        p_tipo_fecha: this.tipoFecha(),
+        p_desde: this.desde() || null,
+        p_hasta: this.hasta() || null,
+        p_limite: LIMITE_LISTADO,
+      });
       if (numero === this.consulta) this.prestamos.set(filas);
     } catch (error) {
       if (numero !== this.consulta) return;
@@ -312,6 +351,16 @@ export class Prestamos implements OnInit {
     void this.cargarPrestamos();
   }
 
+  protected cambiarTipoFecha(evento: Event): void {
+    this.tipoFecha.set((evento.target as HTMLSelectElement).value as TipoFecha);
+    if (this.desde() || this.hasta()) void this.cargarPrestamos();
+  }
+
+  protected cambiarFecha(evento: Event, campo: 'desde' | 'hasta'): void {
+    (campo === 'desde' ? this.desde : this.hasta).set((evento.target as HTMLInputElement).value);
+    void this.cargarPrestamos();
+  }
+
   protected limpiarFiltros(): void {
     this.busquedaCliente.set('');
     this.resultadosClientes.set([]);
@@ -319,6 +368,9 @@ export class Prestamos implements OnInit {
     this.clienteFiltro.set(null);
     this.estadoFiltro.set('');
     this.sedeFiltro.set(null);
+    this.tipoFecha.set('DESEMBOLSO');
+    this.desde.set('');
+    this.hasta.set('');
     void this.cargarPrestamos();
   }
 
@@ -338,8 +390,12 @@ export class Prestamos implements OnInit {
     return estado === 'VIGENTE' ? 'Vigente' : 'Cancelado';
   }
 
-  protected estadoClase(estado: EstadoPrestamo): string {
-    return estado === 'VIGENTE' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700';
+  protected textoEstadoCartera(estado: EstadoCartera): string {
+    return TEXTO_ESTADO[estado];
+  }
+
+  protected claseEstadoCartera(estado: EstadoCartera): string {
+    return CLASE_ESTADO[estado];
   }
 
   protected cuotasOrdenadas(cuotas: Cuota[]): Cuota[] {
