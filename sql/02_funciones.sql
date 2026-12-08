@@ -202,16 +202,12 @@ begin
           trim(p_telefono), nullif(trim(p_direccion), ''), v_t.sede_id, v_t.id)
   returning id into v_id;
 
-  insert into bitacora (trabajador_id, sede_id, accion, entidad, entidad_id, detalle)
-  values (v_t.id, v_t.sede_id, 'CREAR_CLIENTE', 'cliente', v_id, jsonb_build_object('dni', p_dni));
   return v_id;
 end $$;
 
 -- ---------- Evaluar solicitud + informe (HU-06) y aprobar (HU-07) ----------
--- La lógica pasa a fn_evaluar_prestamo_calc (sin efectos). fn_evaluar_prestamo (contrato) la llama y
--- registra la consulta; fn_aprobar_prestamo usa la _calc para no duplicar filas al aprobar.
--- La trabajadora se toma de la sesión (JWT); sin sesión (SQL Editor) el registro queda sin trabajadora.
-create or replace function fn_evaluar_prestamo_calc(p_cliente uuid, p_monto numeric, p_plazo int)
+-- fn_evaluar_prestamo no crea nada; fn_aprobar_prestamo la usa para revalidar antes de insertar.
+create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int)
 returns jsonb language plpgsql as $$
 declare
   v_cl clientes%rowtype;
@@ -277,24 +273,7 @@ begin
     'primer_vencimiento', v_fecha1);
 end $$;
 
-create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int)
-returns jsonb language plpgsql as $$
-declare
-  v_r jsonb := fn_evaluar_prestamo_calc(p_cliente, p_monto, p_plazo);
-  v_t trabajadores%rowtype;
-  v_sub text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub';
-begin
-  if v_sub is not null then
-    select * into v_t from trabajadores where auth_user_id = v_sub::uuid;
-  end if;
-  insert into bitacora (trabajador_id, sede_id, accion, entidad, entidad_id, detalle)
-  values (v_t.id, v_t.sede_id, 'EVALUAR_PRESTAMO', 'cliente', p_cliente,
-          jsonb_build_object('monto', p_monto, 'plazo', p_plazo,
-                             'aprobable', v_r->'aprobable', 'motivos', v_r->'motivos'));
-  return v_r;
-end $$;
 
--- fn_aprobar_prestamo: igual que en 02, pero revalida con la versión sin bitácora
 create or replace function fn_aprobar_prestamo(
   p_cliente uuid, p_monto numeric, p_plazo int, p_trabajador uuid, p_cliente_conforme boolean)
 returns uuid language plpgsql as $$
@@ -311,7 +290,7 @@ begin
   perform 1 from clientes where id = p_cliente for update;
   if not found then raise exception 'Cliente no encontrado.'; end if;
 
-  v_eval := fn_evaluar_prestamo_calc(p_cliente, p_monto, p_plazo);
+  v_eval := fn_evaluar_prestamo(p_cliente, p_monto, p_plazo);
   if not (v_eval->>'aprobable')::boolean then
     raise exception 'Préstamo rechazado: %',
       (select string_agg(m, ' | ') from jsonb_array_elements_text(v_eval->'motivos') m);
@@ -326,9 +305,6 @@ begin
   select v_id, g.numero, g.fecha_vencimiento, g.cuota, g.capital, g.interes, g.saldo
     from fn_generar_cronograma(p_monto, p_plazo, v_hoy) g;
 
-  insert into bitacora (trabajador_id, sede_id, accion, entidad, entidad_id, detalle)
-  values (v_t.id, v_t.sede_id, 'APROBAR_PRESTAMO', 'prestamo', v_id,
-          jsonb_build_object('cliente_id', p_cliente, 'monto', p_monto, 'plazo', p_plazo, 'cliente_conforme', true));
   return v_id;
 end $$;
 
@@ -361,37 +337,10 @@ drop trigger if exists trg_cuota_inmutable on cuotas;
 create trigger trg_cuota_inmutable before update on cuotas
   for each row execute function tg_cuota_inmutable();
 
--- Bitácora automática de cambios de estado del cliente
-create or replace function tg_cliente_estado_bitacora() returns trigger language plpgsql as $$
-begin
-  if new.estado is distinct from old.estado then
-    insert into bitacora (accion, entidad, entidad_id, detalle)
-    values ('CAMBIO_ESTADO', 'cliente', new.id,
-            jsonb_build_object('de', old.estado, 'a', new.estado, 'fecha', fn_fecha_hoy()));
-  end if;
-  return new;
-end $$;
 drop trigger if exists trg_cliente_estado_bitacora on clientes;
-create trigger trg_cliente_estado_bitacora after update of estado on clientes
-  for each row execute function tg_cliente_estado_bitacora();
-
--- ---------- Bitácora de solo lectura (HU-16 CA2) ----------
--- Nadie puede editar ni borrar filas (ni la app ni el SQL Editor). TRUNCATE (reinicio de 04) sigue permitido
--- para el dueño de la tabla; a los roles de la app se les quita el permiso.
--- NOTA: el INSERT directo desde la app NO se puede cerrar sin RLS o SECURITY DEFINER (las funciones
--- del contrato corren con los permisos de quien llama). Queda para el plan de RLS (infra/seguridad-rls).
-create or replace function tg_bitacora_inmutable() returns trigger language plpgsql as $$
-begin
-  raise exception 'La bitácora no puede modificarse ni borrarse.';
-end $$;
-drop trigger if exists trg_bitacora_inmutable on bitacora;
-create trigger trg_bitacora_inmutable before update or delete on bitacora
-  for each row execute function tg_bitacora_inmutable();
-
-do $$ begin
-  if exists (select 1 from pg_roles where rolname = 'anon') then
-    revoke update, delete, truncate on bitacora from anon, authenticated;
-  end if;
-end $$;
+drop function if exists tg_cliente_estado_bitacora();
+drop function if exists fn_evaluar_prestamo_calc(uuid,numeric,int);
+drop table if exists bitacora;
+drop function if exists tg_bitacora_inmutable();
 
 notify pgrst, 'reload schema';

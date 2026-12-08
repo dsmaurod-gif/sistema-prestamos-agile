@@ -93,9 +93,6 @@ begin
 
   perform fn_actualizar_estados(null);
 
-  insert into bitacora (trabajador_id, sede_id, accion, entidad, detalle)
-  values (v_adm.id, v_adm.sede_id, 'REINICIAR_DEMO', 'sistema',
-          jsonb_build_object('clientes', 7, 'fecha_referencia', ''));
 
   return jsonb_build_object(
     'clientes',  (select count(*) from clientes),

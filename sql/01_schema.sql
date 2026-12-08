@@ -77,14 +77,3 @@ create table cuotas (
 );
 create index ix_cuotas_venc   on cuotas (fecha_vencimiento) where estado <> 'PAGADA';
 create index ix_cuotas_estado on cuotas (estado);
-
-create table bitacora (
-  id             bigserial primary key,
-  fecha          timestamptz not null default now(),
-  trabajador_id  uuid references trabajadores(id),
-  sede_id        int  references sedes(id),
-  accion         text not null,
-  entidad        text not null,
-  entidad_id     uuid,
-  detalle        jsonb
-);

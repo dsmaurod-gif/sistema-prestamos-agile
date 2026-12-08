@@ -5,7 +5,7 @@
 -- =====================================================================
 
 -- Reinicio: borra datos de clientes/préstamos (conserva sedes, parámetros y trabajadores)
-truncate bitacora, cuotas, prestamos, clientes restart identity cascade;
+truncate cuotas, prestamos, clientes restart identity cascade;
 
 create or replace function sp_demo_cliente(p_dni text, p_nombres text, p_apellidos text, p_ciudad text)
 returns uuid language plpgsql as $$
