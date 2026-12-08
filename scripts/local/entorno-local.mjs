@@ -1,5 +1,5 @@
 // Despliegue local desechable para pruebas reales (E2E y de API) sin Docker:
-//   PostgreSQL 17 (embedded-postgres)  ->  PostgREST (binario oficial)  ->  pasarela :54321
+//   PostgreSQL 17 (embedded-postgres)  ->  PostgREST (binario oficial)  ->  pasarela :54421
 // La pasarela expone las mismas rutas que usa supabase-js: /auth/v1 (login con contraseña y JWT
 // HS256, como Supabase Auth) y /rest/v1 (reenviada a PostgREST). Los roles anon/authenticated y
 // sus privilegios por defecto replican los de un proyecto Supabase nuevo.

@@ -44,10 +44,10 @@ Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo
 
 ### Entorno local sin Supabase ni Docker
 
-`npm run local` levanta PostgreSQL embebido (puerto 54329), PostgREST (54322, se descarga a `.local/`) y una pasarela en http://127.0.0.1:54321 que emula Supabase Auth y la API REST. Carga los scripts y los datos de ejemplo; la contraseña de todos los usuarios es `Demo1234!`. Para usarlo con el frontend, en otra terminal (la llave pública la imprime `npm run local`):
+`npm run local` levanta PostgreSQL embebido (puerto 54429), PostgREST (54422, se descarga a `.local/`) y una pasarela en http://127.0.0.1:54421 que emula Supabase Auth y la API REST. Carga los scripts y los datos de ejemplo; la contraseña de todos los usuarios es `Demo1234!`. Para usarlo con el frontend, en otra terminal (la llave pública la imprime `npm run local`):
 
 ```bash
-SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_PUBLISHABLE_KEY=<llave pública> npm --prefix frontend start
+SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_PUBLISHABLE_KEY=<llave pública> npm --prefix frontend start
 ```
 
 ## Pruebas

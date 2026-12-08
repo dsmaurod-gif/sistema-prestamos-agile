@@ -1,7 +1,8 @@
 // Configuración compartida del entorno local (backend de pruebas) y de las pruebas E2E.
 import { createHmac } from 'node:crypto';
 
-export const PUERTOS = { postgres: 54329, postgrest: 54322, api: 54321, web: 4200 };
+// 5442x: no chocan con un Supabase local de Docker (5432x por defecto; el de este proyecto usa 5532x)
+export const PUERTOS = { postgres: 54429, postgrest: 54422, api: 54421, web: 4200 };
 export const URL_API = `http://127.0.0.1:${PUERTOS.api}`;
 export const URL_WEB = `http://localhost:${PUERTOS.web}`;
 
