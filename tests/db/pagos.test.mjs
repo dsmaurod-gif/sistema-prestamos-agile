@@ -68,6 +68,7 @@ describe('pago total y prelación', () => {
 
   it('pagar una cuota vencida con su mora la regulariza y el cliente vuelve a AL_DIA', async () => {
     await fijarFecha(db, '2026-02-10'); // 10 días de atraso
+    await db.query(`select fn_actualizar_estados(null)`);
     const [c1] = await cuotas(db, prestamo);
     expect(n(c1.mora_pendiente)).toBe(n(Number(cuota1.cuota) * 0.1));
     expect(await estadoCliente()).toBe('MOROSO');
