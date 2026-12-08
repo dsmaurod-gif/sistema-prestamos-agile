@@ -67,5 +67,16 @@ export async function aprobar(db, cliente, monto, plazo, ciudad = 'Trujillo') {
   return valor(db, `select fn_aprobar_prestamo($1, $2, $3, $4, true)`, [cliente, monto, plazo, t]);
 }
 
+/** Registra un pago y devuelve el id del pago. */
+export async function pagar(db, prestamo, monto, medio = 'EFECTIVO', ciudad = 'Trujillo') {
+  const t = await trabajador(db, ciudad);
+  return valor(db, `select fn_registrar_pago($1, $2, $3, $4)`, [prestamo, monto, medio, t]);
+}
+
+/** Cuotas del préstamo con saldo, mora y total pendiente calculados a la fecha del sistema. */
+export async function cuotas(db, prestamo) {
+  return (await db.query(`select * from fn_cuotas_prestamo($1) order by numero`, [prestamo])).rows;
+}
+
 /** Número a 2 decimales (numeric de Postgres llega como texto). */
 export const n = (v) => Math.round(Number(v) * 100) / 100;
