@@ -1,10 +1,11 @@
 -- =====================================================================
 -- 02_funciones.sql  ·  Reglas de negocio dentro de la base de datos
--- Ejecutar después de 01_schema.sql
+-- Ejecutar después de 01_schema.sql. Re-ejecutable (create or replace).
 -- =====================================================================
 
 -- Firmas que cambiaron en la v2 (permite volver a ejecutar este archivo sin errores)
 drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boolean,uuid);
+drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boolean,uuid,date);
 drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid);
 drop function if exists fn_reporte_sedes(date,date);
 drop function if exists fn_reporte_morosos(int);
@@ -175,9 +176,12 @@ end $$;
 create or replace function fn_registrar_cliente(
   p_tipo_documento text, p_dni text, p_nombres text, p_apellidos text,
   p_telefono text, p_direccion text, p_verificado boolean, p_trabajador uuid,
-  p_dni_caducidad date)
+  p_dni_caducidad date,
+  p_ruc text default null, p_razon_social text default null)
 returns uuid language plpgsql as $$
 declare v_t trabajadores%rowtype; v_id uuid; v_existe uuid;
+        v_ruc text := nullif(trim(p_ruc), '');
+        v_rs  text := nullif(upper(regexp_replace(trim(coalesce(p_razon_social,'')), '\s+', ' ', 'g')), '');
 begin
   select * into v_t from trabajadores where id = p_trabajador and activo;
   if not found then raise exception 'Trabajador no válido o inactivo.'; end if;
@@ -194,27 +198,45 @@ begin
   if p_dni_caducidad < fn_fecha_hoy() then
     raise exception 'El DNI no está vigente (caducó el %).', to_char(p_dni_caducidad, 'DD/MM/YYYY');
   end if;
+
+  -- RUC opcional: el cliente se sigue identificando por DNI (el RUC no sustituye al DNI)
+  if v_ruc is not null then
+    if v_ruc !~ '^[0-9]{11}$' then
+      raise exception 'El RUC debe tener exactamente 11 dígitos numéricos.';
+    end if;
+    if v_ruc !~ '^(10|20)' then
+      raise exception 'El RUC debe empezar con 10 (persona natural) o 20 (persona jurídica).';
+    end if;
+    if v_rs is null then
+      raise exception 'Con RUC debe indicar la razón social.';
+    end if;
+  elsif v_rs is not null then
+    raise exception 'La razón social solo se registra junto con el RUC.';
+  end if;
+
   select id into v_existe from clientes where dni = p_dni;
   if found then raise exception 'Ya existe un cliente registrado con el DNI % (id %).', p_dni, v_existe; end if;
 
   insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, direccion, nombre_verificado,
-                        sede_registro_id, creado_por)
+                        ruc, razon_social, sede_registro_id, creado_por)
   values (p_dni, p_dni_caducidad,
           upper(regexp_replace(trim(p_nombres),   '\s+', ' ', 'g')),
           upper(regexp_replace(trim(p_apellidos), '\s+', ' ', 'g')),
           trim(p_telefono), nullif(trim(p_direccion), ''), coalesce(p_verificado, false),
-          v_t.sede_id, v_t.id)
+          v_ruc, v_rs, v_t.sede_id, v_t.id)
   returning id into v_id;
 
   insert into bitacora (trabajador_id, sede_id, accion, entidad, entidad_id, detalle)
   values (v_t.id, v_t.sede_id, 'CREAR_CLIENTE', 'cliente', v_id,
-          jsonb_build_object('dni', p_dni, 'verificado', coalesce(p_verificado,false)));
+          jsonb_build_object('dni', p_dni, 'verificado', coalesce(p_verificado,false), 'ruc', v_ruc));
   return v_id;
 end $$;
 
--- ---------- Evaluar solicitud + informe (HU-06) ----------
--- No crea nada. Devuelve TODOS los motivos de rechazo, no solo el primero.
-create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int)
+-- ---------- Evaluar solicitud + informe (HU-06) y aprobar (HU-07) ----------
+-- La lógica pasa a fn_evaluar_prestamo_calc (sin efectos). fn_evaluar_prestamo (contrato) la llama y
+-- registra la consulta; fn_aprobar_prestamo usa la _calc para no duplicar filas al aprobar.
+-- La trabajadora se toma de la sesión (JWT); sin sesión (SQL Editor) el registro queda sin trabajadora.
+create or replace function fn_evaluar_prestamo_calc(p_cliente uuid, p_monto numeric, p_plazo int)
 returns jsonb language plpgsql as $$
 declare
   v_cl clientes%rowtype;
@@ -280,9 +302,24 @@ begin
     'primer_vencimiento', v_fecha1);
 end $$;
 
--- ---------- Aprobar préstamo (HU-07) ----------
--- Atómico. Bloquea la fila del cliente: si dos sedes aprueban a la vez,
--- la segunda espera y se revalida con el capital ya actualizado (RNF-02).
+create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int)
+returns jsonb language plpgsql as $$
+declare
+  v_r jsonb := fn_evaluar_prestamo_calc(p_cliente, p_monto, p_plazo);
+  v_t trabajadores%rowtype;
+  v_sub text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub';
+begin
+  if v_sub is not null then
+    select * into v_t from trabajadores where auth_user_id = v_sub::uuid;
+  end if;
+  insert into bitacora (trabajador_id, sede_id, accion, entidad, entidad_id, detalle)
+  values (v_t.id, v_t.sede_id, 'EVALUAR_PRESTAMO', 'cliente', p_cliente,
+          jsonb_build_object('monto', p_monto, 'plazo', p_plazo,
+                             'aprobable', v_r->'aprobable', 'motivos', v_r->'motivos'));
+  return v_r;
+end $$;
+
+-- fn_aprobar_prestamo: igual que en 02, pero revalida con la versión sin bitácora
 create or replace function fn_aprobar_prestamo(
   p_cliente uuid, p_monto numeric, p_plazo int, p_trabajador uuid, p_cliente_conforme boolean)
 returns uuid language plpgsql as $$
@@ -299,7 +336,7 @@ begin
   perform 1 from clientes where id = p_cliente for update;
   if not found then raise exception 'Cliente no encontrado.'; end if;
 
-  v_eval := fn_evaluar_prestamo(p_cliente, p_monto, p_plazo);
+  v_eval := fn_evaluar_prestamo_calc(p_cliente, p_monto, p_plazo);
   if not (v_eval->>'aprobable')::boolean then
     raise exception 'Préstamo rechazado: %',
       (select string_agg(m, ' | ') from jsonb_array_elements_text(v_eval->'motivos') m);
@@ -371,3 +408,24 @@ end $$;
 drop trigger if exists trg_cliente_estado_bitacora on clientes;
 create trigger trg_cliente_estado_bitacora after update of estado on clientes
   for each row execute function tg_cliente_estado_bitacora();
+
+-- ---------- Bitácora de solo lectura (HU-16 CA2) ----------
+-- Nadie puede editar ni borrar filas (ni la app ni el SQL Editor). TRUNCATE (reinicio de 04) sigue permitido
+-- para el dueño de la tabla; a los roles de la app se les quita el permiso.
+-- NOTA: el INSERT directo desde la app NO se puede cerrar sin RLS o SECURITY DEFINER (las funciones
+-- del contrato corren con los permisos de quien llama). Queda para el plan de RLS (infra/seguridad-rls).
+create or replace function tg_bitacora_inmutable() returns trigger language plpgsql as $$
+begin
+  raise exception 'La bitácora no puede modificarse ni borrarse.';
+end $$;
+drop trigger if exists trg_bitacora_inmutable on bitacora;
+create trigger trg_bitacora_inmutable before update or delete on bitacora
+  for each row execute function tg_bitacora_inmutable();
+
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke update, delete, truncate on bitacora from anon, authenticated;
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';

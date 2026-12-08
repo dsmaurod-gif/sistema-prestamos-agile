@@ -19,8 +19,7 @@ insert into parametros (clave, valor, nota) values
   ('dias_entre_cuotas', '30',                'Vencimiento cada 30 días'),
   ('dias_extrajudicial','365',               'Días sin pagos como moroso para pasar a extrajudicial'),
   ('mora_diaria',       '0.01',              'Mora: 1% por día de atraso (confirmado)'),
-  ('mora_modalidad',    'COMPUESTA',         'COMPUESTA o SIMPLE - PENDIENTE de confirmar (SUP-12)'),
-  ('liberacion_cupo',   'CAPITAL_AMORTIZADO','CAPITAL_AMORTIZADO o AL_CANCELAR - PENDIENTE de confirmar (SUP-18)'),
+    ('liberacion_cupo',   'AL_CANCELAR',       'AL_CANCELAR (el préstamo se paga completo antes de liberar cupo) o CAPITAL_AMORTIZADO'),
   ('fecha_referencia',  '',                  'SOLO DEMO: fecha simulada AAAA-MM-DD. Vacío = fecha real');
 
 -- Un trabajador por sede + un administrador (correos de ejemplo)
