@@ -8,6 +8,10 @@ drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boole
 drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boolean,uuid,date);
 drop function if exists fn_registrar_cliente(text,text,text,text,text,text,boolean,uuid,date,text,text);
 drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid);
+drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid,boolean);
+drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid,boolean,date);
+drop function if exists fn_registrar_cliente(text,text,text,text,text,uuid,date);
+drop function if exists fn_registrar_pago(uuid,numeric,text,uuid);
 drop function if exists fn_reporte_sedes(date,date);
 drop function if exists fn_reporte_morosos(int);
 
@@ -25,6 +29,18 @@ language sql stable as $$
   select coalesce(nullif(fn_param_txt('fecha_referencia'), '')::date,
                   (now() at time zone 'America/Lima')::date)
 $$;
+
+-- ---------- Sesión ----------
+-- Trabajador activo de la sesión (JWT de Supabase Auth). Las funciones que escriben toman de aquí
+-- quién opera y desde qué sede: el navegador no puede indicar otro trabajador.
+create or replace function fn_sesion() returns trabajadores
+language plpgsql stable security definer set search_path = public as $$
+declare v_t trabajadores%rowtype;
+begin
+  select * into v_t from trabajadores where auth_user_id = auth.uid() and activo;
+  if not found then raise exception 'Sesión no válida: inicia sesión con un trabajador activo.'; end if;
+  return v_t;
+end $$;
 
 -- ---------- Cronograma (HU-08) ----------
 -- Capital constante: la amortización es igual cada mes y el interés se cobra sobre el saldo.
@@ -69,7 +85,7 @@ $$;
 -- ---------- Estados: Moroso / Extrajudicial (RN-18, RN-20) ----------
 -- Se puede llamar para un cliente o para todos (p_cliente = null; tarea diaria).
 create or replace function fn_actualizar_estados(p_cliente uuid default null) returns void
-language plpgsql as $$
+language plpgsql security definer set search_path = public as $$
 declare v_hoy date := fn_fecha_hoy();
 begin
   -- 0) Préstamo con todas sus cuotas pagadas -> CANCELADO (libera todo su cupo)
@@ -164,7 +180,7 @@ $$;
 create or replace function fn_deuda_cliente(p_cliente uuid)
 returns table (cuotas_vencidas int, deuda_vencida numeric, mora numeric,
                total_a_regularizar numeric, dias_atraso int, vencimiento_mas_antiguo date)
-language plpgsql as $$
+language plpgsql security definer set search_path = public as $$
 begin
   perform fn_actualizar_estados(p_cliente);
   return query select * from fn_deuda_calc(p_cliente);
@@ -172,13 +188,10 @@ end $$;
 
 -- ---------- Registrar cliente (HU-03, HU-04) ----------
 create or replace function fn_registrar_cliente(
-  p_dni text, p_nombres text, p_apellidos text, p_telefono text, p_direccion text,
-  p_trabajador uuid, p_dni_caducidad date)
-returns uuid language plpgsql as $$
-declare v_t trabajadores%rowtype; v_id uuid; v_existe uuid;
+  p_dni text, p_nombres text, p_apellidos text, p_telefono text, p_direccion text, p_dni_caducidad date)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_t trabajadores%rowtype := fn_sesion(); v_id uuid; v_existe uuid;
 begin
-  select * into v_t from trabajadores where id = p_trabajador and activo;
-  if not found then raise exception 'Trabajador no válido o inactivo.'; end if;
 
   if p_dni is null or p_dni !~ '^[0-9]{8}$' then
     raise exception 'El DNI debe tener exactamente 8 dígitos numéricos.';
@@ -208,7 +221,7 @@ end $$;
 drop function if exists fn_evaluar_prestamo(uuid,numeric,int);
 create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int,
                                                p_fecha_desembolso date default null)
-returns jsonb language plpgsql as $$
+returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_fecha date := coalesce(p_fecha_desembolso, fn_fecha_hoy());
   v_cl clientes%rowtype;
@@ -281,20 +294,16 @@ begin
 end $$;
 
 
-drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid,boolean);
 create or replace function fn_aprobar_prestamo(
-  p_cliente uuid, p_monto numeric, p_plazo int, p_trabajador uuid, p_cliente_conforme boolean,
+  p_cliente uuid, p_monto numeric, p_plazo int, p_cliente_conforme boolean,
   p_fecha_desembolso date default null)
-returns uuid language plpgsql as $$
-declare v_t trabajadores%rowtype; v_eval jsonb; v_id uuid; v_fecha date := coalesce(p_fecha_desembolso, fn_fecha_hoy());
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_t trabajadores%rowtype := fn_sesion(); v_eval jsonb; v_id uuid; v_fecha date := coalesce(p_fecha_desembolso, fn_fecha_hoy());
 begin
   -- RN-26: una vez aprobado no hay vuelta atrás; el trabajador confirma solo con el cliente conforme y firmado
   if p_cliente_conforme is distinct from true then
     raise exception 'Debe confirmar que el cliente está conforme y firmó el contrato: una vez aprobado, el préstamo no puede anularse.';
   end if;
-
-  select * into v_t from trabajadores where id = p_trabajador and activo;
-  if not found then raise exception 'Trabajador no válido o inactivo.'; end if;
 
   perform 1 from clientes where id = p_cliente for update;
   if not found then raise exception 'Cliente no encontrado.'; end if;
@@ -324,18 +333,16 @@ end $$;
 -- Aplica el monto a la deuda más antigua primero (prelación) y, dentro de cada cuota, a la mora,
 -- luego al interés y luego al capital. PAGO_TOTAL si cubre lo exigible (todas las cuotas vencidas
 -- con su mora o, si no hay vencidas, la próxima cuota); si no, AMORTIZACION.
-create or replace function fn_registrar_pago(p_prestamo uuid, p_monto numeric, p_medio text, p_trabajador uuid)
-returns uuid language plpgsql as $$
+create or replace function fn_registrar_pago(p_prestamo uuid, p_monto numeric, p_medio text)
+returns uuid language plpgsql security definer set search_path = public as $$
 declare
-  v_t trabajadores%rowtype; v_p prestamos%rowtype; v_hoy date := fn_fecha_hoy();
+  v_t trabajadores%rowtype := fn_sesion(); v_p prestamos%rowtype; v_hoy date := fn_fecha_hoy();
   v_total numeric; v_exigible numeric; v_habia_vencidas boolean;
   v_resto numeric := p_monto; c cuotas%rowtype; v_mora numeric;
   a_mora numeric; a_int numeric; a_cap numeric;
   t_mora numeric := 0; t_int numeric := 0; t_cap numeric := 0;
   v_detalle jsonb := '[]'; v_id uuid; v_saldo numeric;
 begin
-  select * into v_t from trabajadores where id = p_trabajador and activo;
-  if not found then raise exception 'Trabajador no válido o inactivo.'; end if;
   if p_medio is null or p_medio not in ('EFECTIVO','YAPE','TRANSFERENCIA') then
     raise exception 'El medio de pago debe ser Efectivo, Yape o Transferencia.';
   end if;
@@ -464,5 +471,39 @@ drop function if exists tg_cliente_estado_bitacora();
 drop function if exists fn_evaluar_prestamo_calc(uuid,numeric,int);
 drop table if exists bitacora;
 drop function if exists tg_bitacora_inmutable();
+
+-- ---------- Modo demostración: fecha simulada (solo ADMIN) ----------
+create or replace function fn_fijar_fecha_referencia(p_fecha text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_t trabajadores%rowtype := fn_sesion(); v_valor text := coalesce(trim(p_fecha), '');
+begin
+  if v_t.rol <> 'ADMIN' then raise exception 'Solo un administrador puede cambiar la fecha del sistema.'; end if;
+  if v_valor <> '' then
+    if v_valor !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'La fecha simulada debe tener el formato AAAA-MM-DD.'; end if;
+    if v_valor::date not between date '2000-01-01' and date '2100-12-31' then
+      raise exception 'La fecha simulada debe estar entre el 01/01/2000 y el 31/12/2100.';
+    end if;
+  end if;
+  update parametros set valor = v_valor where clave = 'fecha_referencia';
+  return v_valor;
+end $$;
+
+-- ---------- Permisos (Supabase: roles anon y authenticated) ----------
+-- La llave pública viaja en el JavaScript del sitio: sin sesión (anon) no se accede a nada.
+-- Con sesión (authenticated) se puede leer; toda escritura pasa por las funciones SECURITY DEFINER,
+-- que validan las reglas y toman al trabajador de la sesión.
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on all tables    in schema public from anon, authenticated;
+    revoke all on all sequences in schema public from anon, authenticated;
+    revoke all on all functions in schema public from public, anon, authenticated;
+    grant select on all tables in schema public to authenticated;
+    grant execute on function fn_fecha_hoy(), fn_capital_vigente(uuid), fn_actualizar_estados(uuid),
+      fn_cuotas_prestamo(uuid), fn_deuda_cliente(uuid), fn_registrar_cliente(text,text,text,text,text,date),
+      fn_evaluar_prestamo(uuid,numeric,int,date), fn_aprobar_prestamo(uuid,numeric,int,boolean,date),
+      fn_registrar_pago(uuid,numeric,text), fn_comprobante(uuid), fn_fijar_fecha_referencia(text)
+      to authenticated;
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

@@ -56,16 +56,6 @@ export class AuthService {
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }
 
-  /**
-   * Id que los servicios envían como p_trabajador. Es el único lugar que lo obtiene:
-   * cuando la seguridad (RLS) cambie la forma de identificar al trabajador, solo cambia esto.
-   */
-  trabajadorId(): Uuid {
-    const trabajador = this.trabajadorActual();
-    if (!trabajador) throw new ErrorBaseDatos('La sesión expiró. Vuelve a iniciar sesión.');
-    return trabajador.id;
-  }
-
   private async cargarTrabajador(authUserId: Uuid): Promise<void> {
     const { activo, ...trabajador } = resultado<TrabajadorSesion & { activo: boolean }>(
       await this.db

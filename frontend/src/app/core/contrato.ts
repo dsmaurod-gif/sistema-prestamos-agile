@@ -17,7 +17,6 @@ export interface RegistrarClienteParams {
   p_apellidos: string;
   p_telefono: string;
   p_direccion: string | null;
-  p_trabajador: Uuid;
   p_dni_caducidad: FechaISO;
 }
 
@@ -46,7 +45,6 @@ export interface AprobarPrestamoParams {
   p_cliente: Uuid;
   p_monto: number;
   p_plazo: number;
-  p_trabajador: Uuid;
   p_cliente_conforme: boolean;
   p_fecha_desembolso?: FechaISO | null;
 }
@@ -78,6 +76,8 @@ export interface FuncionesRpc {
   fn_capital_vigente: { params: ClienteParams; respuesta: number };
   /** Fecha operativa del sistema (America/Lima o la fecha simulada). */
   fn_fecha_hoy: { params: Record<string, never>; respuesta: FechaISO };
+  /** Solo ADMIN: fija la fecha simulada ('' = fecha real) y devuelve el valor guardado. */
+  fn_fijar_fecha_referencia: { params: { p_fecha: string }; respuesta: string };
 }
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------

@@ -11,7 +11,6 @@ import {
   Sede,
   Uuid,
 } from '../core/contrato';
-import { AuthService } from './auth.service';
 
 export interface PrestamoContrato extends PrestamoDetalle {
   sedes: { nombre: string } | null;
@@ -21,7 +20,6 @@ export interface PrestamoContrato extends PrestamoDetalle {
 @Injectable({ providedIn: 'root' })
 export class PrestamosService {
   private readonly db = inject(SUPABASE);
-  private readonly auth = inject(AuthService);
 
   /** fn_evaluar_prestamo → informe de evaluación. No crea nada. */
   async evaluar(params: EvaluarPrestamoParams): Promise<EvaluacionPrestamo> {
@@ -29,11 +27,8 @@ export class PrestamosService {
   }
 
   /** fn_aprobar_prestamo → id del préstamo creado con su cronograma. Irreversible. */
-  async aprobar(datos: Omit<AprobarPrestamoParams, 'p_trabajador'>): Promise<Uuid> {
-    return rpc(this.db, 'fn_aprobar_prestamo', {
-      ...datos,
-      p_trabajador: this.auth.trabajadorId(),
-    });
+  async aprobar(datos: AprobarPrestamoParams): Promise<Uuid> {
+    return rpc(this.db, 'fn_aprobar_prestamo', datos);
   }
 
   /** fn_fecha_hoy → fecha operativa del sistema ('AAAA-MM-DD'). */

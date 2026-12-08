@@ -6,19 +6,14 @@ import {
   RegistrarClienteParams,
   Uuid,
 } from '../core/contrato';
-import { AuthService } from './auth.service';
 
 @Injectable({ providedIn: 'root' })
 export class ClientesService {
   private readonly db = inject(SUPABASE);
-  private readonly auth = inject(AuthService);
 
   /** fn_registrar_cliente → id del cliente nuevo. */
-  async registrar(datos: Omit<RegistrarClienteParams, 'p_trabajador'>): Promise<Uuid> {
-    return rpc(this.db, 'fn_registrar_cliente', {
-      ...datos,
-      p_trabajador: this.auth.trabajadorId(),
-    });
+  async registrar(datos: RegistrarClienteParams): Promise<Uuid> {
+    return rpc(this.db, 'fn_registrar_cliente', datos);
   }
 
   /** Busca por DNI exacto o por parte del nombre o apellido (máximo 20). */
