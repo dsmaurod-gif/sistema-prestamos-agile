@@ -38,6 +38,14 @@ describe('con sesión de trabajador', () => {
     expect(r.status).toBe(200);
   });
 
+  it('puede usar las funciones de lectura que llaman a otras funciones internas', async () => {
+    expect((await rpc(trabajador, 'fn_fecha_hoy')).status).toBe(200);
+    const { datos: [p] } = await rest(trabajador, 'prestamos?select=id&limit=1');
+    const r = await rpc(trabajador, 'fn_cuotas_prestamo', { p_prestamo: p.id });
+    expect(r.status).toBe(200);
+    expect(r.datos.length).toBeGreaterThan(0);
+  });
+
   it('no puede escribir directamente en las tablas', async () => {
     for (const [tabla, cambio] of [
       ['cuotas?numero=eq.1', { estado: 'PAGADA' }],

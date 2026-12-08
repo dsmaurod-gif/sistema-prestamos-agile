@@ -498,11 +498,9 @@ do $$ begin
     revoke all on all sequences in schema public from anon, authenticated;
     revoke all on all functions in schema public from public, anon, authenticated;
     grant select on all tables in schema public to authenticated;
-    grant execute on function fn_fecha_hoy(), fn_capital_vigente(uuid), fn_actualizar_estados(uuid),
-      fn_cuotas_prestamo(uuid), fn_deuda_cliente(uuid), fn_registrar_cliente(text,text,text,text,text,date),
-      fn_evaluar_prestamo(uuid,numeric,int,date), fn_aprobar_prestamo(uuid,numeric,int,boolean,date),
-      fn_registrar_pago(uuid,numeric,text), fn_comprobante(uuid), fn_fijar_fecha_referencia(text)
-      to authenticated;
+    -- Las funciones de solo lectura corren con los permisos de quien llama (sin escritura) y las que
+    -- escriben validan la sesión: authenticated puede ejecutar todas.
+    grant execute on all functions in schema public to authenticated;
   end if;
 end $$;
 
