@@ -180,9 +180,13 @@ end $$;
 
 -- ---------- Evaluar solicitud + informe (HU-06) y aprobar (HU-07) ----------
 -- fn_evaluar_prestamo no crea nada; fn_aprobar_prestamo la usa para revalidar antes de insertar.
-create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int)
+-- p_fecha_desembolso: puede ser un día pasado (préstamo otorgado antes de registrarlo); nunca futuro.
+drop function if exists fn_evaluar_prestamo(uuid,numeric,int);
+create or replace function fn_evaluar_prestamo(p_cliente uuid, p_monto numeric, p_plazo int,
+                                               p_fecha_desembolso date default null)
 returns jsonb language plpgsql as $$
 declare
+  v_fecha date := coalesce(p_fecha_desembolso, fn_fecha_hoy());
   v_cl clientes%rowtype;
   v_tope numeric := fn_param_num('tope_capital');
   v_vig numeric; v_disp numeric;
@@ -227,10 +231,16 @@ begin
     v_mot := v_mot || format('El plazo debe ser un número entero de %s a %s meses.', v_pmin, v_pmax);
   end if;
 
+  if v_fecha > fn_fecha_hoy() then
+    v_mot := v_mot || format('La fecha de desembolso (%s) no puede ser futura.', to_char(v_fecha, 'DD/MM/YYYY'));
+  elsif v_fecha < date '2000-01-01' then
+    v_mot := v_mot || 'La fecha de desembolso no puede ser anterior al 01/01/2000.'::text;
+  end if;
+
   if cardinality(v_mot) = 0 then
     select min(g.cuota) filter (where g.numero = 1), sum(g.cuota), sum(g.interes), min(g.fecha_vencimiento)
       into v_primera, v_total, v_int, v_fecha1
-      from fn_generar_cronograma(p_monto, p_plazo, fn_fecha_hoy()) g;
+      from fn_generar_cronograma(p_monto, p_plazo, v_fecha) g;
   end if;
 
   return jsonb_build_object(
@@ -247,10 +257,12 @@ begin
 end $$;
 
 
+drop function if exists fn_aprobar_prestamo(uuid,numeric,int,uuid,boolean);
 create or replace function fn_aprobar_prestamo(
-  p_cliente uuid, p_monto numeric, p_plazo int, p_trabajador uuid, p_cliente_conforme boolean)
+  p_cliente uuid, p_monto numeric, p_plazo int, p_trabajador uuid, p_cliente_conforme boolean,
+  p_fecha_desembolso date default null)
 returns uuid language plpgsql as $$
-declare v_t trabajadores%rowtype; v_eval jsonb; v_id uuid; v_hoy date := fn_fecha_hoy();
+declare v_t trabajadores%rowtype; v_eval jsonb; v_id uuid; v_fecha date := coalesce(p_fecha_desembolso, fn_fecha_hoy());
 begin
   -- RN-26: una vez aprobado no hay vuelta atrás; el trabajador confirma solo con el cliente conforme y firmado
   if p_cliente_conforme is distinct from true then
@@ -263,7 +275,7 @@ begin
   perform 1 from clientes where id = p_cliente for update;
   if not found then raise exception 'Cliente no encontrado.'; end if;
 
-  v_eval := fn_evaluar_prestamo(p_cliente, p_monto, p_plazo);
+  v_eval := fn_evaluar_prestamo(p_cliente, p_monto, p_plazo, v_fecha);
   if not (v_eval->>'aprobable')::boolean then
     raise exception 'Préstamo rechazado: %',
       (select string_agg(m, ' | ') from jsonb_array_elements_text(v_eval->'motivos') m);
@@ -271,12 +283,15 @@ begin
 
   insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
   values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo,
-          fn_param_num('tea'), v_hoy)
+          fn_param_num('tea'), v_fecha)
   returning id into v_id;
 
   insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo)
   select v_id, g.numero, g.fecha_vencimiento, g.cuota, g.capital, g.interes, g.saldo
-    from fn_generar_cronograma(p_monto, p_plazo, v_hoy) g;
+    from fn_generar_cronograma(p_monto, p_plazo, v_fecha) g;
+
+  -- Con fecha pasada, las cuotas cuyo vencimiento ya pasó quedan VENCIDAS desde ahora
+  perform fn_actualizar_estados(p_cliente);
 
   return v_id;
 end $$;

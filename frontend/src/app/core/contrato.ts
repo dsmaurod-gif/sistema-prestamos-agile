@@ -25,6 +25,8 @@ export interface EvaluarPrestamoParams {
   p_cliente: Uuid;
   p_monto: number;
   p_plazo: number;
+  /** Puede ser un día pasado; nunca futuro. Sin valor = fecha del sistema. */
+  p_fecha_desembolso?: FechaISO | null;
 }
 
 export interface EvaluacionPrestamo {
@@ -46,6 +48,7 @@ export interface AprobarPrestamoParams {
   p_plazo: number;
   p_trabajador: Uuid;
   p_cliente_conforme: boolean;
+  p_fecha_desembolso?: FechaISO | null;
 }
 
 export interface ClienteParams {
@@ -73,6 +76,8 @@ export interface FuncionesRpc {
   fn_deuda_cliente: { params: ClienteParams; respuesta: DeudaCliente[] };
   fn_actualizar_estados: { params: ActualizarEstadosParams; respuesta: null };
   fn_capital_vigente: { params: ClienteParams; respuesta: number };
+  /** Fecha operativa del sistema (America/Lima o la fecha simulada). */
+  fn_fecha_hoy: { params: Record<string, never>; respuesta: FechaISO };
 }
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------

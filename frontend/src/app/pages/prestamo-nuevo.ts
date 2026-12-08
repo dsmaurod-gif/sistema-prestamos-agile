@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Cliente, EvaluacionPrestamo } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
@@ -65,6 +65,11 @@ import { PrestamosService } from '../services/prestamos.service';
             <span class="text-sm font-medium text-slate-700">Plazo (meses)</span>
             <input type="number" min="1" max="60" step="1" inputmode="numeric" [value]="plazo()" (keydown)="bloquearTeclas($event)" (input)="cambiarPlazo($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200" />
             <span class="mt-1 block text-xs text-slate-500">Entre 1 y 60 meses.</span>
+          </label>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">Fecha de desembolso</span>
+            <input id="inp-fecha-desembolso" type="date" min="2000-01-01" [max]="hoy()" [value]="fechaDesembolso()" (input)="cambiarFecha($event)" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200" />
+            <span class="mt-1 block text-xs text-slate-500">Puede ser un día pasado; las cuotas ya vencidas quedarán como vencidas.</span>
           </label>
         </div>
         <app-aviso [mensaje]="errorEvaluacion()" />
@@ -146,7 +151,7 @@ import { PrestamosService } from '../services/prestamos.service';
     </div>
   `,
 })
-export class PrestamoNuevo {
+export class PrestamoNuevo implements OnInit {
   private readonly clientes = inject(ClientesService);
   private readonly prestamos = inject(PrestamosService);
   private readonly router = inject(Router);
@@ -166,6 +171,25 @@ export class PrestamoNuevo {
   protected readonly clienteConforme = signal(false);
   protected readonly prestamoCreado = signal<string | null>(null);
   protected readonly busquedaRealizada = signal(false);
+  protected readonly hoy = signal('');
+  protected readonly fechaDesembolso = signal('');
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const hoy = await this.prestamos.fechaSistema();
+      this.hoy.set(hoy);
+      this.fechaDesembolso.set(hoy);
+    } catch (error) {
+      this.errorEvaluacion.set(mensajeDeError(error));
+    }
+  }
+
+  protected cambiarFecha(evento: Event): void {
+    this.fechaDesembolso.set((evento.target as HTMLInputElement).value);
+    this.evaluacion.set(null);
+    this.errorEvaluacion.set(null);
+    this.reiniciarAprobacion();
+  }
 
   protected cambiarBusqueda(evento: Event): void {
     this.busqueda.set((evento.target as HTMLInputElement).value);
@@ -223,7 +247,13 @@ export class PrestamoNuevo {
   protected puedeEvaluar(): boolean {
     const monto = Number(this.monto());
     const plazo = Number(this.plazo());
-    return Boolean(this.clienteSeleccionado()) && Number.isFinite(monto) && monto > 0 && Number.isInteger(plazo);
+    return (
+      Boolean(this.clienteSeleccionado()) &&
+      Number.isFinite(monto) &&
+      monto > 0 &&
+      Number.isInteger(plazo) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(this.fechaDesembolso())
+    );
   }
 
   protected async evaluar(): Promise<void> {
@@ -236,7 +266,14 @@ export class PrestamoNuevo {
     this.evaluacion.set(null);
     this.reiniciarAprobacion();
     try {
-      this.evaluacion.set(await this.prestamos.evaluar({ p_cliente: cliente.id, p_monto: monto, p_plazo: plazo }));
+      this.evaluacion.set(
+        await this.prestamos.evaluar({
+          p_cliente: cliente.id,
+          p_monto: monto,
+          p_plazo: plazo,
+          p_fecha_desembolso: this.fechaDesembolso(),
+        }),
+      );
     } catch (error) {
       this.errorEvaluacion.set(mensajeDeError(error));
     } finally {
@@ -265,6 +302,7 @@ export class PrestamoNuevo {
         p_monto: monto,
         p_plazo: plazo,
         p_cliente_conforme: true,
+        p_fecha_desembolso: this.fechaDesembolso(),
       });
       // Con el préstamo creado el botón queda bloqueado: no se puede aprobar dos veces
       this.prestamoCreado.set(id);

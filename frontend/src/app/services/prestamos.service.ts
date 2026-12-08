@@ -36,6 +36,11 @@ export class PrestamosService {
     });
   }
 
+  /** fn_fecha_hoy → fecha operativa del sistema ('AAAA-MM-DD'). */
+  async fechaSistema(): Promise<string> {
+    return rpc(this.db, 'fn_fecha_hoy', {});
+  }
+
   /** Préstamo con su cliente y su cronograma. */
   async obtener(id: Uuid): Promise<PrestamoDetalle> {
     return resultado(
