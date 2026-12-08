@@ -11,7 +11,7 @@ import { randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
-import { CONTRASENA_DEMO, firmarJwt, JWT_SECRET, PUERTOS, verificarJwt } from './config.mjs';
+import { CONTRASENA_DEMO, firmarJwt, JWT_SECRET, LLAVE_ANON, PUERTOS, verificarJwt } from './config.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LOCAL = join(RAIZ, '.local');
@@ -189,7 +189,9 @@ function iniciarPasarela(db) {
     } catch (e) {
       responder(res, 500, { message: String(e) });
     }
-  }).listen(PUERTOS.api, '127.0.0.1', () => log(`API (Supabase local) en http://127.0.0.1:${PUERTOS.api}`));
+  }).listen(PUERTOS.api, '127.0.0.1', () =>
+    log(`API (Supabase local) en http://127.0.0.1:${PUERTOS.api} · llave pública: ${LLAVE_ANON}`),
+  );
 }
 
 async function esperarPostgrest() {
