@@ -23,8 +23,8 @@ Cuando(
   'evalúo un préstamo de {string} a {string} meses con fecha de desembolso {string} para el DNI {string}',
   async ({ page }, monto, plazo, fecha, dni) => {
     await page.goto('/prestamos/nuevo');
-    await page.getByPlaceholder('Ej. 70000001').fill(dni);
-    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+    // La búsqueda sugiere coincidencias mientras se escribe
+    await page.locator('#inp-buscar-cliente').fill(dni);
     await page.getByRole('button', { name: new RegExp(`DNI ${dni}`) }).click();
     await page.getByPlaceholder('0.00').fill(monto);
     await page.getByLabel('Plazo (meses)').fill(plazo);
@@ -32,6 +32,11 @@ Cuando(
     await page.getByRole('button', { name: 'Evaluar solicitud' }).click();
   },
 );
+
+// El menú lateral también tiene "Nuevo préstamo" (sin cliente): se usa el botón de la ficha
+Cuando('pulso "Nuevo préstamo" en la ficha del cliente', async ({ page }) => {
+  await page.locator('#btn-nuevo-prestamo').click();
+});
 
 Cuando('apruebo el préstamo con la conformidad del cliente', async ({ page }) => {
   await page.getByLabel(/El cliente está conforme/).check();

@@ -29,7 +29,7 @@ Dado('que el cliente {string} tiene un préstamo desembolsado el {string}', asyn
   await page.locator('#inp-telefono').fill('987654321');
   await page.getByRole('button', { name: 'Registrar cliente' }).click();
   await expect(page).toHaveURL(/\/clientes\/[0-9a-f-]{36}$/);
-  await page.getByRole('link', { name: '+ Nuevo préstamo' }).click();
+  await page.locator('#btn-nuevo-prestamo').click();
   await expect(page.getByText(`DNI ${dni}`).first()).toBeVisible();
   await page.getByPlaceholder('0.00').fill('600');
   await page.getByLabel('Plazo (meses)').fill('3');

@@ -15,14 +15,14 @@ Dado('que abro la página de inicio de sesión', async ({ page }) => {
 
 Cuando('ingreso con {string} y la contraseña {string}', async ({ page }, email, clave) => {
   await page.getByLabel('Correo').fill(email);
-  await page.getByLabel('Contraseña').fill(clave);
+  await page.getByLabel('Contraseña', { exact: true }).fill(clave);
   await page.getByRole('button', { name: 'Ingresar' }).click();
 });
 
 Dado('que inicié sesión como {string}', async ({ page }, email) => {
   await page.goto('/login');
   await page.getByLabel('Correo').fill(email);
-  await page.getByLabel('Contraseña').fill(CONTRASENA_DEMO);
+  await page.getByLabel('Contraseña', { exact: true }).fill(CONTRASENA_DEMO);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
 });

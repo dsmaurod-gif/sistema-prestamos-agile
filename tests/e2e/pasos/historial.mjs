@@ -2,12 +2,12 @@ import { expect } from '@playwright/test';
 import { Cuando } from './comunes.mjs';
 
 Cuando('filtro el historial por estado {string}', async ({ page }, estado) => {
-  await page.locator('#sel-estado').selectOption({ label: estado });
+  await page.getByRole('group', { name: 'Estado del préstamo' }).getByRole('button', { name: estado, exact: true }).click();
 });
 
 Cuando('filtro el historial por sede {string}', async ({ page }, sede) => {
-  await expect(page.locator('#sel-sede option', { hasText: sede })).toHaveCount(1);
-  await page.locator('#sel-sede').selectOption({ label: sede });
+  await expect(page.locator('#sel-filtro-sede option', { hasText: sede })).toHaveCount(1);
+  await page.locator('#sel-filtro-sede').selectOption({ label: sede });
 });
 
 Cuando('filtro el historial con desembolso desde {string} hasta {string}', async ({ page }, desde, hasta) => {

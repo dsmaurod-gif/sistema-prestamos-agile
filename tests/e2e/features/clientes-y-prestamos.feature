@@ -23,7 +23,8 @@ Característica: Registro de clientes y préstamos
     Cuando apruebo el préstamo con la conformidad del cliente
     Entonces veo el texto "Detalle del préstamo"
     Y veo el texto "QUISPE ROJAS"
-    Y veo el texto "Contrato de préstamo y cronograma de pagos"
+    Cuando pulso "Imprimir contrato"
+    Entonces veo el texto "Contrato de préstamo y cronograma de pagos"
 
   Escenario: Un cliente moroso no puede recibir otro préstamo
     Cuando evalúo un préstamo de "500" a "3" meses con fecha de desembolso "2026-06-10" para el DNI "70000006"
@@ -36,6 +37,6 @@ Característica: Registro de clientes y préstamos
 
   Escenario: Desde la ficha del cliente, "Nuevo préstamo" llega con el cliente elegido
     Cuando busco al cliente "70000001"
-    Y pulso "+ Nuevo préstamo"
+    Y pulso "Nuevo préstamo" en la ficha del cliente
     Entonces veo el texto "Cliente seleccionado"
     Y veo el texto "DNI 70000001"

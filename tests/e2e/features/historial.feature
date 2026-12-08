@@ -8,7 +8,7 @@ Característica: Historial de préstamos con filtros
     Y voy a "/prestamos"
 
   Escenario: Ver la cartera judicial
-    Cuando filtro el historial por estado "Judicial"
+    Cuando filtro el historial por estado "Judiciales"
     Entonces veo el texto "DNI 70000004"
     Y no veo el texto "DNI 70000001"
 
