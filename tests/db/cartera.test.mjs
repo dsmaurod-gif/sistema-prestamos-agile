@@ -68,6 +68,18 @@ describe('bloques y exclusiones', () => {
     expect(fila(await cartera('Piura'), piura.id)).toMatchObject({ bloque: 'MES', sede: 'Sede Piura' });
   });
 
+  it('un préstamo al día de un cliente moroso por otro préstamo sale en el bloque del mes', async () => {
+    // Primero el préstamo al día; el segundo, con fecha pasada, deja al cliente MOROSO
+    const cliente = await nuevoCliente(db);
+    await sesion(db);
+    const primero = await valor(db, `select fn_aprobar_prestamo($1, 300, 2, true, '2026-05-21'::date)`, [cliente]);
+    const segundo = await valor(db, `select fn_aprobar_prestamo($1, 300, 3, true, '2026-04-01'::date)`, [cliente]);
+    const filas = await cartera();
+    expect(await valor(db, `select estado from clientes where id = $1`, [cliente])).toBe('MOROSO');
+    expect(fila(filas, primero)).toMatchObject({ bloque: 'MES', color: 'VERDE' });
+    expect(fila(filas, segundo)).toMatchObject({ bloque: 'MOROSO', color: 'ROJO' });
+  });
+
   it('una amortización parcial no saca al préstamo de los morosos', async () => {
     const moroso = await prestamoCon('2026-04-01');
     await pagar(db, moroso.id, 50);

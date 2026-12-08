@@ -441,7 +441,8 @@ $$;
 drop trigger if exists trg_cliente_inmutable on clientes;
 -- ---------- Cartera operativa de /inicio (requisitos 1 y 2) ----------
 -- Dos bloques de préstamos VIGENTE de clientes no EXTRAJUDICIAL:
---   MES:    cliente AL_DIA, sin cuotas vencidas y con la próxima cuota venciendo en el mes actual.
+--   MES:    préstamo sin cuotas vencidas cuya próxima cuota vence en el mes actual. Se mira el préstamo,
+--           no el cliente: si el cliente es MOROSO por otro préstamo, este igual aparece (decisión 08/12/2026).
 --   MOROSO: con al menos una cuota VENCIDA (sin importar el mes).
 -- Quedan fuera los CANCELADO, los judiciales, otras sedes y las cuotas de meses futuros sin mora.
 -- Color: ROJO (moroso) > AMARILLO (vence hoy) > VERDE (resto de la semana lun-dom) > NEUTRO (resto del mes).
@@ -468,7 +469,7 @@ begin
 
   return query
   with pendientes as (
-    select p.id as prestamo_id, p.cliente_id, cl.dni, cl.nombres, cl.apellidos, cl.estado as estado_cliente,
+    select p.id as prestamo_id, p.cliente_id, cl.dni, cl.nombres, cl.apellidos,
            p.sede_id, s.nombre as sede, x.numero, x.fecha_vencimiento, x.estado, x.total_pendiente, x.dias_atraso
       from prestamos p
       join clientes cl on cl.id = p.cliente_id
@@ -484,8 +485,7 @@ begin
   ), proximas as (
     select distinct on (prestamo_id) *
       from pendientes
-     where estado_cliente = 'AL_DIA'
-       and prestamo_id not in (select m.prestamo_id from morosos m)
+     where prestamo_id not in (select m.prestamo_id from morosos m)
      order by prestamo_id, numero
   )
   select r.bloque, r.color, r.prestamo_id, r.cliente_id, r.dni::text, r.nombres::text, r.apellidos::text,
