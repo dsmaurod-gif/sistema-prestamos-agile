@@ -5,7 +5,7 @@
 -- =====================================================================
 
 -- Reinicio: borra datos de clientes/préstamos (conserva sedes, parámetros y trabajadores)
-truncate cuotas, prestamos, clientes restart identity cascade;
+truncate pagos, cuotas, prestamos, clientes restart identity cascade;
 
 create or replace function sp_demo_cliente(p_dni text, p_nombres text, p_apellidos text, p_ciudad text)
 returns uuid language plpgsql as $$
@@ -28,10 +28,11 @@ begin
   insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
   values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), v_f)
   returning id into v_id;
-  insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo, estado, fecha_pago)
+  insert into cuotas (prestamo_id, numero, fecha_vencimiento, cuota, capital, interes, saldo, estado, fecha_pago, pagado)
   select v_id, g.numero, g.fecha_vencimiento, g.cuota, g.capital, g.interes, g.saldo,
          case when g.numero <= p_pagadas then 'PAGADA' else 'PENDIENTE' end,
-         case when g.numero <= p_pagadas then g.fecha_vencimiento end
+         case when g.numero <= p_pagadas then g.fecha_vencimiento end,
+         case when g.numero <= p_pagadas then g.cuota else 0 end
     from fn_generar_cronograma(p_monto, p_plazo, v_f) g;
   return v_id;
 end $$;
