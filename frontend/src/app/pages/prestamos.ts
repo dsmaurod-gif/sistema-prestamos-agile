@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { ContratoPrestamo } from '../components/contrato-prestamo';
@@ -16,6 +16,7 @@ import {
 import { formatearFecha, formatearMonto } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { limpiarCampo, limpiarNombre, soloDigitos } from '../core/validaciones';
+import { AuthService } from '../services/auth.service';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
 
@@ -55,7 +56,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-vino-700">Préstamos</p>
           <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Listado de préstamos</h1>
-          <p class="mt-1 text-slate-500">Historial de todas las sedes: vigentes, morosos, pagados y judiciales. Abre uno para cobrar, ver su cronograma o imprimir el contrato.</p>
+          <p class="mt-1 text-slate-500">Historial de préstamos: vigentes, morosos, pagados y judiciales. Abre uno para cobrar, ver su cronograma o imprimir el contrato.</p>
         </div>
         <a
           routerLink="/prestamos/nuevo"
@@ -147,7 +148,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
             <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
             <select
               id="sel-filtro-sede"
-              [value]="sedeFiltro() ?? ''"
+              [value]="sedeFiltro()"
               (change)="cambiarSede($event)"
               class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
             >
@@ -324,10 +325,14 @@ const limpiarBusquedaCliente = (valor: string): string =>
   `,
 })
 export class Prestamos implements OnInit {
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly clientesService = inject(ClientesService);
   private readonly prestamosService = inject(PrestamosService);
+
+  /** ASESOR o ADMIN pueden ver todas las sedes y cambiar el filtro. */
+  protected readonly puedeVerTodasLasSedes = computed(() => this.auth.esAsesor() || this.auth.esAdmin());
 
   protected readonly prestamos = signal<PrestamoHistorial[]>([]);
   protected readonly sedes = signal<Sede[]>([]);
@@ -336,7 +341,9 @@ export class Prestamos implements OnInit {
   protected readonly clienteFiltro = signal<Cliente | null>(null);
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
-  protected readonly sedeFiltro = signal<number | null>(null);
+  /** Sede: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
+  private readonly sedeInicial = this.auth.esAsesor() || this.auth.esAdmin() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
@@ -377,10 +384,11 @@ export class Prestamos implements OnInit {
     this.cargando.set(true);
     this.error.set(null);
     try {
+      const sede = this.sedeFiltro();
       const filas = await this.prestamosService.buscar({
         p_cliente: this.clienteFiltro()?.id ?? null,
         p_estado: this.estadoFiltro() || null,
-        p_sede: this.sedeFiltro(),
+        p_sede: sede ? Number(sede) : null,
         p_tipo_fecha: this.tipoFecha(),
         p_desde: this.desde() || null,
         p_hasta: this.hasta() || null,
@@ -491,8 +499,7 @@ export class Prestamos implements OnInit {
   }
 
   protected cambiarSede(evento: Event): void {
-    const valor = (evento.target as HTMLSelectElement).value;
-    this.sedeFiltro.set(valor ? Number(valor) : null);
+    this.sedeFiltro.set((evento.target as HTMLSelectElement).value);
     void this.cargarPrestamos();
   }
 
@@ -502,7 +509,8 @@ export class Prestamos implements OnInit {
     this.clientesSinResultados.set(false);
     this.clienteFiltro.set(null);
     this.estadoFiltro.set('');
-    this.sedeFiltro.set(null);
+    // Vuelve al valor por defecto de la sede
+    this.sedeFiltro.set(this.sedeInicial);
     this.tipoFecha.set('DESEMBOLSO');
     this.desde.set('');
     this.hasta.set('');

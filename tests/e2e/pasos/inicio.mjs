@@ -49,5 +49,5 @@ Cuando('cobro desde el inicio el préstamo de {string}', async ({ page }, texto)
 });
 
 Cuando('elijo en el inicio la sede {string}', async ({ page }, sede) => {
-  await page.locator('#sel-sede-inicio').selectOption({ label: sede });
+  await page.locator('#sel-filtro-sede').selectOption({ label: sede });
 });

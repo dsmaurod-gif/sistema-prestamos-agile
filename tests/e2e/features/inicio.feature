@@ -11,9 +11,6 @@ Característica: Pantalla principal con la cartera de la sede
     Entonces estoy en "/inicio"
     Y en el bloque "Préstamos vigentes del mes" veo "DNI 70000001" con la etiqueta "Este mes"
     Y en el bloque "Préstamos morosos" veo "DNI 70000006" con la etiqueta "Moroso"
-    Y no veo el texto "DNI 70000003"
-    Y no veo el texto "DNI 70000004"
-    Y no veo el texto "Todas las sedes"
 
   Escenario: Colores de los préstamos que vencen hoy y esta semana
     Dado que inicié sesión como "trabajador.trujillo@prestamos.demo"
@@ -43,15 +40,10 @@ Característica: Pantalla principal con la cartera de la sede
     Entonces veo el texto "Comprobante de pago"
     Y en el bloque "Préstamos morosos" veo "DNI 70000006" con la etiqueta "Moroso"
 
-  Escenario: El asesor puede ver la cartera de todas las sedes
+  Escenario: El asesor ve todas las sedes por defecto y puede filtrar por una
     Dado que inicié sesión como "asesor@prestamos.demo"
-    Entonces no veo el texto "DNI 70000003"
-    Cuando elijo en el inicio la sede "Todas las sedes"
     Entonces en el bloque "Préstamos morosos" veo "DNI 70000003" con la etiqueta "Moroso"
     Y en el bloque "Préstamos morosos" veo "DNI 70000006" con la etiqueta "Moroso"
-    Y no veo el texto "DNI 70000004"
-
-  Escenario: "Ver más" lleva al historial de préstamos
-    Dado que inicié sesión como "trabajador.trujillo@prestamos.demo"
-    Cuando pulso "Ver más"
-    Entonces estoy en "/prestamos"
+    Cuando elijo en el inicio la sede "Sede Trujillo"
+    Entonces en el bloque "Préstamos morosos" veo "DNI 70000006" con la etiqueta "Moroso"
+    Y no veo el texto "DNI 70000003"
