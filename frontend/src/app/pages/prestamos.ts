@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { ContratoPrestamo } from '../components/contrato-prestamo';
@@ -16,6 +16,7 @@ import {
 import { formatearFecha, formatearMonto } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { limpiarCampo, limpiarNombre, soloDigitos } from '../core/validaciones';
+import { AuthService } from '../services/auth.service';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
 
@@ -55,7 +56,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-vino-700">Préstamos</p>
           <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Listado de préstamos</h1>
-          <p class="mt-1 text-slate-500">Historial de todas las sedes: vigentes, morosos, pagados y judiciales. Abre uno para cobrar, ver su cronograma o imprimir el contrato.</p>
+          <p class="mt-1 text-slate-500">Historial de préstamos: vigentes, morosos, pagados y judiciales. Abre uno para cobrar, ver su cronograma o imprimir el contrato.</p>
         </div>
         <a
           routerLink="/prestamos/nuevo"
@@ -143,20 +144,22 @@ const limpiarBusquedaCliente = (valor: string): string =>
             </div>
           </div>
 
-          <div>
-            <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
-            <select
-              id="sel-filtro-sede"
-              [value]="sedeFiltro() ?? ''"
-              (change)="cambiarSede($event)"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
-            >
-              <option value="">Todas las sedes</option>
-              @for (sede of sedes(); track sede.id) {
-                <option [value]="sede.id">{{ sede.nombre }}</option>
-              }
-            </select>
-          </div>
+          @if (puedeVerTodasLasSedes()) {
+            <div>
+              <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
+              <select
+                id="sel-filtro-sede"
+                [value]="sedeFiltro() ?? ''"
+                (change)="cambiarSede($event)"
+                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
+              >
+                <option value="">Todas las sedes</option>
+                @for (sede of sedes(); track sede.id) {
+                  <option [value]="sede.id">{{ sede.nombre }}</option>
+                }
+              </select>
+            </div>
+          }
 
           <div>
             <label class="block text-sm font-medium text-slate-700" for="sel-tipo-fecha">Rango de fechas</label>
@@ -324,10 +327,14 @@ const limpiarBusquedaCliente = (valor: string): string =>
   `,
 })
 export class Prestamos implements OnInit {
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly clientesService = inject(ClientesService);
   private readonly prestamosService = inject(PrestamosService);
+
+  /** ASESOR o ADMIN pueden ver todas las sedes y cambiar el filtro. */
+  protected readonly puedeVerTodasLasSedes = computed(() => this.auth.esAsesor() || this.auth.esAdmin());
 
   protected readonly prestamos = signal<PrestamoHistorial[]>([]);
   protected readonly sedes = signal<Sede[]>([]);
@@ -336,7 +343,10 @@ export class Prestamos implements OnInit {
   protected readonly clienteFiltro = signal<Cliente | null>(null);
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
-  protected readonly sedeFiltro = signal<number | null>(null);
+  /** TRABAJADOR ve solo su sede; ADMIN/ASESOR ven todas por defecto. */
+  protected readonly sedeFiltro = signal<number | null>(
+    this.auth.esAsesor() || this.auth.esAdmin() ? null : (this.auth.trabajador()?.sede_id ?? null),
+  );
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
@@ -502,7 +512,8 @@ export class Prestamos implements OnInit {
     this.clientesSinResultados.set(false);
     this.clienteFiltro.set(null);
     this.estadoFiltro.set('');
-    this.sedeFiltro.set(null);
+    // Para TRABAJADOR vuelve a la sede propia; para ADMIN/ASESOR a "todas"
+    this.sedeFiltro.set(this.puedeVerTodasLasSedes() ? null : (this.auth.trabajador()?.sede_id ?? null));
     this.tipoFecha.set('DESEMBOLSO');
     this.desde.set('');
     this.hasta.set('');
