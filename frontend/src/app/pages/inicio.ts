@@ -165,9 +165,9 @@ const limpiarBusquedaCliente = (valor: string): string =>
               (change)="cambiarSedeFiltro($event)"
               class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
             >
-              <option value="">Todas las sedes</option>
+              <option value="" [selected]="sedeFiltro() === ''">Todas las sedes</option>
               @for (sede of sedes(); track sede.id) {
-                <option [value]="sede.id">{{ sede.nombre }}</option>
+                <option [value]="sede.id" [selected]="sedeFiltro() === '' + sede.id">{{ sede.nombre }}</option>
               }
             </select>
           </div>
