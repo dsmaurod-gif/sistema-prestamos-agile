@@ -359,7 +359,7 @@ export class Inicio implements OnInit, OnDestroy {
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
   /** Sede para la tabla y la cartera: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
-  private readonly sedeInicial = this.auth.esAsesor() || this.auth.esAdmin() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  private readonly sedeInicial = this.auth.esAsesor() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
   protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
@@ -432,7 +432,7 @@ export class Inicio implements OnInit, OnDestroy {
   private async cargarCartera(): Promise<void> {
     this.error.set(null);
     try {
-      const puedeOtrasSedes = this.puedeVerTodasLasSedes();
+      const puedeOtrasSedes = this.esAsesor();
       const sede = this.sedeFiltro();
       const todas = !sede;
       this.datosCartera.set(
