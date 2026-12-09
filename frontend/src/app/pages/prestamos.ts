@@ -144,22 +144,20 @@ const limpiarBusquedaCliente = (valor: string): string =>
             </div>
           </div>
 
-          @if (puedeVerTodasLasSedes()) {
-            <div>
-              <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
-              <select
-                id="sel-filtro-sede"
-                [value]="sedeFiltro() ?? ''"
-                (change)="cambiarSede($event)"
-                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
-              >
-                <option value="">Todas las sedes</option>
-                @for (sede of sedes(); track sede.id) {
-                  <option [value]="sede.id">{{ sede.nombre }}</option>
-                }
-              </select>
-            </div>
-          }
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
+            <select
+              id="sel-filtro-sede"
+              [value]="sedeFiltro() ?? ''"
+              (change)="cambiarSede($event)"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
+            >
+              <option value="">Todas las sedes</option>
+              @for (sede of sedes(); track sede.id) {
+                <option [value]="sede.id">{{ sede.nombre }}</option>
+              }
+            </select>
+          </div>
 
           <div>
             <label class="block text-sm font-medium text-slate-700" for="sel-tipo-fecha">Rango de fechas</label>
