@@ -148,7 +148,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
             <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
             <select
               id="sel-filtro-sede"
-              [value]="sedeFiltro() ?? ''"
+              [value]="sedeFiltro()"
               (change)="cambiarSede($event)"
               class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
             >
@@ -341,10 +341,9 @@ export class Prestamos implements OnInit {
   protected readonly clienteFiltro = signal<Cliente | null>(null);
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
-  /** TRABAJADOR ve solo su sede; ADMIN/ASESOR ven todas por defecto. */
-  protected readonly sedeFiltro = signal<number | null>(
-    this.auth.esAsesor() || this.auth.esAdmin() ? null : (this.auth.trabajador()?.sede_id ?? null),
-  );
+  /** Sede: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
+  private readonly sedeInicial = this.auth.esAsesor() || this.auth.esAdmin() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
@@ -385,10 +384,11 @@ export class Prestamos implements OnInit {
     this.cargando.set(true);
     this.error.set(null);
     try {
+      const sede = this.sedeFiltro();
       const filas = await this.prestamosService.buscar({
         p_cliente: this.clienteFiltro()?.id ?? null,
         p_estado: this.estadoFiltro() || null,
-        p_sede: this.sedeFiltro(),
+        p_sede: sede ? Number(sede) : null,
         p_tipo_fecha: this.tipoFecha(),
         p_desde: this.desde() || null,
         p_hasta: this.hasta() || null,
@@ -499,8 +499,7 @@ export class Prestamos implements OnInit {
   }
 
   protected cambiarSede(evento: Event): void {
-    const valor = (evento.target as HTMLSelectElement).value;
-    this.sedeFiltro.set(valor ? Number(valor) : null);
+    this.sedeFiltro.set((evento.target as HTMLSelectElement).value);
     void this.cargarPrestamos();
   }
 
@@ -510,8 +509,8 @@ export class Prestamos implements OnInit {
     this.clientesSinResultados.set(false);
     this.clienteFiltro.set(null);
     this.estadoFiltro.set('');
-    // Para TRABAJADOR vuelve a la sede propia; para ADMIN/ASESOR a "todas"
-    this.sedeFiltro.set(this.puedeVerTodasLasSedes() ? null : (this.auth.trabajador()?.sede_id ?? null));
+    // Vuelve al valor por defecto de la sede
+    this.sedeFiltro.set(this.sedeInicial);
     this.tipoFecha.set('DESEMBOLSO');
     this.desde.set('');
     this.hasta.set('');

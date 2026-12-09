@@ -161,7 +161,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
             <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
             <select
               id="sel-filtro-sede"
-              [value]="sedeFiltro() ?? ''"
+              [value]="sedeFiltro()"
               (change)="cambiarSedeFiltro($event)"
               class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
             >
@@ -293,7 +293,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
                   <li class="flex flex-wrap items-center gap-3 px-4 py-3 text-sm" [class]="estilo(f.color).fila">
                     <div class="min-w-0 flex-1">
                       <p class="font-medium">{{ f.apellidos }}, {{ f.nombres }}</p>
-                      <p class="text-xs opacity-75">DNI {{ f.dni }}@if (sedeFiltro() === null) { · {{ f.sede }} }</p>
+                      <p class="text-xs opacity-75">DNI {{ f.dni }}@if (!sedeFiltro()) { · {{ f.sede }} }</p>
                     </div>
                     <div class="text-right">
                       <p class="font-semibold">{{ f.monto_exigible | monto }}</p>
@@ -348,9 +348,8 @@ export class Inicio implements OnInit, OnDestroy {
   protected readonly hoyTexto = computed(() => formatearFecha(this.hoy()));
   protected readonly nombreSede = computed(() => {
     const sede = this.sedeFiltro();
-    if (sede === null) return 'Todas las sedes';
-    const id = Number(sede);
-    return this.sedes().find((s) => s.id === id)?.nombre ?? this.auth.trabajador()?.sedes?.nombre ?? 'la sede';
+    if (!sede) return 'Todas las sedes';
+    return this.sedes().find((s) => s.id === Number(sede))?.nombre ?? this.auth.trabajador()?.sedes?.nombre ?? 'la sede';
   });
 
   // ── Tabla de préstamos (filtros) ──
@@ -359,10 +358,9 @@ export class Inicio implements OnInit, OnDestroy {
   protected readonly clienteFiltro = signal<Cliente | null>(null);
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
-  /** Sede para la tabla y la cartera: TRABAJADOR ve su sede; ADMIN/ASESOR ven todas por defecto. */
-  protected readonly sedeFiltro = signal<number | null>(
-    this.auth.esAsesor() || this.auth.esAdmin() ? null : (this.auth.trabajador()?.sede_id ?? null),
-  );
+  /** Sede para la tabla y la cartera: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
+  private readonly sedeInicial = this.auth.esAsesor() || this.auth.esAdmin() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
@@ -436,10 +434,10 @@ export class Inicio implements OnInit, OnDestroy {
     try {
       const puedeOtrasSedes = this.puedeVerTodasLasSedes();
       const sede = this.sedeFiltro();
-      const todas = sede === null;
+      const todas = !sede;
       this.datosCartera.set(
         await this.prestamos.cartera(
-          puedeOtrasSedes ? { p_sede: todas ? null : sede, p_todas: todas } : {},
+          puedeOtrasSedes ? { p_sede: todas ? null : Number(sede), p_todas: todas } : {},
         ),
       );
     } catch (e) {
@@ -457,10 +455,11 @@ export class Inicio implements OnInit, OnDestroy {
     this.cargandoTabla.set(true);
     this.error.set(null);
     try {
+      const sede = this.sedeFiltro();
       const filas = await this.prestamos.buscar({
         p_cliente: this.clienteFiltro()?.id ?? null,
         p_estado: this.estadoFiltro() || null,
-        p_sede: this.sedeFiltro(),
+        p_sede: sede ? Number(sede) : null,
         p_tipo_fecha: this.tipoFecha(),
         p_desde: this.desde() || null,
         p_hasta: this.hasta() || null,
@@ -519,8 +518,7 @@ export class Inicio implements OnInit, OnDestroy {
   }
 
   protected cambiarSedeFiltro(evento: Event): void {
-    const valor = (evento.target as HTMLSelectElement).value;
-    this.sedeFiltro.set(valor ? Number(valor) : null);
+    this.sedeFiltro.set((evento.target as HTMLSelectElement).value);
     this.pagadas.set([]);
     void Promise.all([this.cargarPrestamos(), this.cargarCartera()]);
   }
@@ -541,8 +539,8 @@ export class Inicio implements OnInit, OnDestroy {
     this.clientesSinResultados.set(false);
     this.clienteFiltro.set(null);
     this.estadoFiltro.set('');
-    // Para TRABAJADOR vuelve a la sede propia; para ADMIN/ASESOR a "todas"
-    this.sedeFiltro.set(this.puedeVerTodasLasSedes() ? null : (this.auth.trabajador()?.sede_id ?? null));
+    // Vuelve al valor por defecto de la sede
+    this.sedeFiltro.set(this.sedeInicial);
     this.tipoFecha.set('DESEMBOLSO');
     this.desde.set('');
     this.hasta.set('');
