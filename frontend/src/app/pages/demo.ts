@@ -14,8 +14,9 @@ import { DemoService } from '../services/demo.service';
     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Modo demostración</h1>
     <p class="mt-1 max-w-3xl text-sm text-slate-600">
       Solo para la presentación. La fecha simulada afecta a todos los usuarios: al avanzarla, las
-      cuotas pasan a vencidas y los clientes a Moroso o Extrajudicial, y eso no se revierte al
-      volver a la fecha real.
+      cuotas pasan a vencidas y los clientes a Moroso o Extrajudicial. Al volver a una fecha anterior,
+      las cuotas sin pagos vuelven a pendiente; lo que ya se cobró, los clientes Extrajudiciales y
+      los préstamos cancelados no se revierten.
     </p>
 
     <div class="mt-4 space-y-2">

@@ -1,6 +1,6 @@
 // Estados de cuotas y clientes: VENCIDA, MOROSO, EXTRAJUDICIAL y regreso a AL_DIA.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { aprobar, crearBase, fijarFecha, nuevoCliente, uno, valor } from './bd.mjs';
+import { aprobar, crearBase, fijarFecha, nuevoCliente, pagar, uno, valor } from './bd.mjs';
 
 let db;
 beforeEach(async () => {
@@ -48,6 +48,29 @@ describe('estados', () => {
     await db.query(`update cuotas set estado = 'PAGADA', fecha_pago = '2026-02-05' where prestamo_id = $1 and numero = 1`, [p]);
     await db.query(`select fn_actualizar_estados(null)`);
     expect(await estadoCliente(c)).toBe('AL_DIA');
+  });
+
+  it('al retroceder la fecha simulada, la cuota sin movimientos vuelve a PENDIENTE y el cliente a AL_DIA', async () => {
+    const c = await nuevoCliente(db);
+    const p = await aprobar(db, c, 1000, 3); // 1.ª cuota vence el 31/01/2026
+    await fijarFecha(db, '2026-02-10');
+    await db.query(`select fn_actualizar_estados(null)`);
+    expect(await estadoCliente(c)).toBe('MOROSO');
+    await fijarFecha(db, '2026-01-20'); // modo demostración: volver a una fecha anterior al vencimiento
+    await db.query(`select fn_actualizar_estados(null)`);
+    expect(await valor(db, `select estado from cuotas where prestamo_id = $1 and numero = 1`, [p])).toBe('PENDIENTE');
+    expect(await estadoCliente(c)).toBe('AL_DIA');
+    expect(await valor(db, `select fecha_moroso is null from clientes where id = $1`, [c])).toBe(true);
+  });
+
+  it('al retroceder la fecha, una cuota con un abono ya registrado sigue VENCIDA (el pago no se deshace)', async () => {
+    const c = await nuevoCliente(db);
+    const p = await aprobar(db, c, 1000, 3);
+    await fijarFecha(db, '2026-02-10');
+    await pagar(db, p, 50);
+    await fijarFecha(db, '2026-01-20');
+    await db.query(`select fn_actualizar_estados(null)`);
+    expect(await valor(db, `select estado from cuotas where prestamo_id = $1 and numero = 1`, [p])).toBe('VENCIDA');
   });
 
   it('un préstamo con todas sus cuotas pagadas pasa a CANCELADO', async () => {
