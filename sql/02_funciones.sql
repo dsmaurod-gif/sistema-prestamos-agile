@@ -100,6 +100,16 @@ begin
      and c.fecha_vencimiento < v_hoy
      and (p_cliente is null or p.cliente_id = p_cliente);
 
+  -- 1b) Modo demostración: si la fecha simulada retrocede, una cuota vencida que aún no llega a su
+  --     vencimiento y no tiene ningún abono ni mora consolidada vuelve a PENDIENTE. Una cuota con
+  --     movimientos no se toca: los pagos registrados no se deshacen.
+  update cuotas c set estado = 'PENDIENTE'
+    from prestamos p
+   where c.prestamo_id = p.id and p.estado = 'VIGENTE' and c.estado = 'VENCIDA'
+     and c.fecha_vencimiento >= v_hoy
+     and c.pagado = 0 and c.mora_acumulada = 0 and c.mora_pagada = 0
+     and (p_cliente is null or p.cliente_id = p_cliente);
+
   -- 2) Al día -> Moroso (fecha_moroso = día siguiente al vencimiento más antiguo)
   update clientes cl set estado = 'MOROSO',
          fecha_moroso = (select min(c.fecha_vencimiento) + 1
