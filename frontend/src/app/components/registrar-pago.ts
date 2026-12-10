@@ -151,7 +151,8 @@ export class RegistrarPago {
   protected readonly motivoInvalido = computed(() => {
     const monto = Number(this.monto());
     if (!this.monto() || !(monto > 0)) return 'Ingrese un monto mayor a 0.';
-    if (Math.round(monto * 100) !== monto * 100) return 'El monto admite como máximo 2 decimales.';
+    // Se valida el texto, no `monto * 100`: en coma flotante 566.31 * 100 da 56630.99999999999 y rechazaba montos válidos.
+    if (!/^\d+(\.\d{1,2})?$/.test(this.monto().trim())) return 'El monto admite como máximo 2 decimales.';
     if (this.modalidad() === 'AMORTIZACION' && monto >= this.exigible())
       return 'Una amortización debe ser menor que lo exigible; para cubrirlo elija pago total.';
     if (!this.medio()) return 'Seleccione el medio de pago.';

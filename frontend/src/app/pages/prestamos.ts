@@ -129,7 +129,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
 
           <div>
             <span class="block text-sm font-medium text-slate-700">Estado</span>
-            <div class="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Estado del préstamo">
+            <div class="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Estado del préstamo">
               @for (e of estados; track e.valor) {
                 <button
                   type="button"
@@ -349,9 +349,6 @@ export class Prestamos implements OnInit {
   protected readonly hasta = signal('');
   protected readonly verContrato = signal(false);
   protected readonly estados: { valor: FiltroEstado; texto: string }[] = [
-    { valor: '', texto: 'Todos' },
-    { valor: 'VIGENTE', texto: 'Vigentes' },
-    { valor: 'MOROSO', texto: 'Morosos' },
     { valor: 'PAGADO', texto: 'Pagados' },
     { valor: 'JUDICIAL', texto: 'Judiciales' },
   ];
@@ -466,8 +463,9 @@ export class Prestamos implements OnInit {
     void this.cargarPrestamos();
   }
 
+  /** Solo Pagados y Judiciales: pulsar de nuevo el botón activo quita el filtro. */
   protected fijarEstado(valor: FiltroEstado): void {
-    this.estadoFiltro.set(valor);
+    this.estadoFiltro.set(this.estadoFiltro() === valor ? '' : valor);
     void this.cargarPrestamos();
   }
 
