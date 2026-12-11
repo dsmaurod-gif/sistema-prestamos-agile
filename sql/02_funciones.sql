@@ -363,6 +363,10 @@ begin
   if not found then raise exception 'Préstamo no encontrado.'; end if;
   if v_p.estado <> 'VIGENTE' then raise exception 'El préstamo ya está cancelado.'; end if;
   perform fn_actualizar_estados(v_p.cliente_id);
+  -- Cobranza judicial: un cliente EXTRAJUDICIAL ya no puede pagar (se revisa después de actualizar estados)
+  if exists (select 1 from clientes where id = v_p.cliente_id and estado = 'EXTRAJUDICIAL') then
+    raise exception 'El cliente está en cobranza judicial (extrajudicial): no se permiten pagos.';
+  end if;
 
   select sum(x.total_pendiente), bool_or(x.estado = 'VENCIDA') into v_total, v_habia_vencidas
     from fn_cuotas_prestamo(p_prestamo) x where x.estado <> 'PAGADA';
@@ -449,16 +453,20 @@ $$;
 
 -- ---------- Protecciones (inmutabilidad) ----------
 drop trigger if exists trg_cliente_inmutable on clientes;
--- ---------- Cartera operativa de /inicio (requisitos 1 y 2) ----------
--- Dos bloques de préstamos VIGENTE de clientes no EXTRAJUDICIAL:
---   MES:    préstamo sin cuotas vencidas cuya próxima cuota vence en el mes actual. Se mira el préstamo,
---           no el cliente: si el cliente es MOROSO por otro préstamo, este igual aparece (decisión 08/12/2026).
---   MOROSO: con al menos una cuota VENCIDA (sin importar el mes).
--- Quedan fuera los CANCELADO, los judiciales, otras sedes y las cuotas de meses futuros sin mora.
+-- ---------- Cartera operativa de /inicio por mes (requisitos 1 y 2 + navegación Anterior / Siguiente) ----------
+-- Mes elegido (p_mes, cualquier día del mes; por defecto el actual). Dos bloques de préstamos VIGENTE de
+-- clientes no EXTRAJUDICIAL:
+--   MES:    préstamo sin cuotas vencidas con una cuota que vence en ese mes y sigue SIN PAGAR. Si la cuota del
+--           mes ya está pagada (aunque fuera por adelantado) no hay nada que cobrar y no aparece: se ve en Pagados.
+--           Se mira el préstamo, no el cliente: si el cliente es MOROSO por otro préstamo, este igual aparece.
+--   MOROSO: con al menos una cuota VENCIDA a hoy; aparece en todos los meses.
+-- Quedan fuera los CANCELADO, los judiciales y otras sedes.
 -- Color: ROJO (moroso) > AMARILLO (vence hoy) > VERDE (resto de la semana lun-dom) > NEUTRO (resto del mes).
--- El NEGRO es transitorio y lo pinta la pantalla justo después de un pago.
+--        Amarillo y verde solo existen en el mes actual; en los demás meses todo es NEUTRO (vigente).
+-- Los estados se calculan con la fecha de hoy, no con la del mes que se mira.
 -- Sede: la del usuario; solo el ASESOR puede pedir otra (p_sede) o todas (p_todas).
-create or replace function fn_cartera_inicio(p_sede int default null, p_todas boolean default false)
+drop function if exists fn_cartera_inicio(int, boolean);
+create or replace function fn_cartera_inicio(p_sede int default null, p_todas boolean default false, p_mes date default null)
 returns table (bloque text, color text, prestamo_id uuid, cliente_id uuid, dni text, nombres text,
                apellidos text, sede_id int, sede text, cuota_numero int, fecha_vencimiento date,
                dias_atraso int, monto_exigible numeric)
@@ -468,7 +476,9 @@ declare
   v_t trabajadores%rowtype := fn_sesion();
   v_hoy date := fn_fecha_hoy();
   v_fin_semana date := (date_trunc('week', v_hoy) + interval '6 day')::date;
-  v_fin_mes date := (date_trunc('month', v_hoy) + interval '1 month - 1 day')::date;
+  v_ini date := date_trunc('month', coalesce(p_mes, v_hoy))::date;
+  v_fin_mes date := (v_ini + interval '1 month - 1 day')::date;
+  v_actual boolean := v_ini = date_trunc('month', v_hoy)::date;
   v_todas boolean := coalesce(p_todas, false);
   v_sede int := coalesce(p_sede, v_t.sede_id);
 begin
@@ -496,6 +506,7 @@ begin
     select distinct on (prestamo_id) *
       from pendientes
      where prestamo_id not in (select m.prestamo_id from morosos m)
+       and fecha_vencimiento between v_ini and v_fin_mes
      order by prestamo_id, numero
   )
   select r.bloque, r.color, r.prestamo_id, r.cliente_id, r.dni::text, r.nombres::text, r.apellidos::text,
@@ -503,12 +514,13 @@ begin
          r.monto_exigible::numeric
     from (
     select 'MES'::text,
-           case when fecha_vencimiento = v_hoy then 'AMARILLO'
+           case when not v_actual then 'NEUTRO'
+                when fecha_vencimiento = v_hoy then 'AMARILLO'
                 when fecha_vencimiento <= v_fin_semana then 'VERDE'
                 else 'NEUTRO' end,
            prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede,
            numero, fecha_vencimiento, 0, total_pendiente
-      from proximas where fecha_vencimiento <= v_fin_mes
+      from proximas
     union all
     select * from morosos
   ) r (bloque, color, prestamo_id, cliente_id, dni, nombres, apellidos, sede_id, sede,

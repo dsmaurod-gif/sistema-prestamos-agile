@@ -1,22 +1,23 @@
 import { expect } from '@playwright/test';
 import { Cuando, Dado, Entonces } from './comunes.mjs';
 
-/** La fila pagada se ve en negro PAGO_VISIBLE_MS (5 s, frontend/src/app/pages/inicio.ts) y luego sale. */
-const ESPERA_RETIRO_MS = 15_000;
-
-const bloque = (page, titulo) => page.getByRole('region', { name: titulo });
-const fila = (page, titulo, texto) => bloque(page, titulo).getByRole('listitem').filter({ hasText: texto });
+/** Fila de la tabla de préstamos de /inicio. El color del estado va en el atributo title del distintivo. */
+const fila = (page, texto) => page.getByRole('row').filter({ hasText: texto });
 
 Entonces('estoy en {string}', async ({ page }, ruta) => {
   await expect(page).toHaveURL((url) => url.pathname === ruta);
 });
 
-Entonces('en el bloque {string} veo {string} con la etiqueta {string}', async ({ page }, titulo, texto, etiqueta) => {
-  await expect(fila(page, titulo, texto).getByText(etiqueta, { exact: true })).toBeVisible();
+Entonces('en la tabla veo {string} con el color {string}', async ({ page }, texto, color) => {
+  await expect(fila(page, texto).locator(`[title="${color}"]`)).toBeVisible();
 });
 
-Entonces('al rato el bloque {string} ya no muestra {string}', async ({ page }, titulo, texto) => {
-  await expect(fila(page, titulo, texto)).toHaveCount(0, { timeout: ESPERA_RETIRO_MS });
+Entonces('la tabla ya no muestra {string}', async ({ page }, texto) => {
+  await expect(fila(page, texto)).toHaveCount(0);
+});
+
+Entonces('en la tabla veo {string} con el estado {string}', async ({ page }, texto, estado) => {
+  await expect(fila(page, texto).getByText(estado, { exact: true })).toBeVisible();
 });
 
 Dado('que el cliente {string} tiene un préstamo desembolsado el {string}', async ({ page }, dni, fecha) => {
@@ -41,13 +42,22 @@ Dado('que el cliente {string} tiene un préstamo desembolsado el {string}', asyn
 });
 
 Cuando('cobro desde el inicio el préstamo de {string}', async ({ page }, texto) => {
-  await fila(page, 'Préstamos vigentes del mes', texto)
-    .or(fila(page, 'Préstamos morosos', texto))
-    .getByRole('button', { name: 'Cobrar' })
-    .click();
+  await fila(page, texto).getByRole('button', { name: 'Cobrar' }).click();
   await expect(page.getByRole('heading', { name: 'Registrar pago' })).toBeVisible();
 });
 
 Cuando('elijo en el inicio la sede {string}', async ({ page }, sede) => {
   await page.locator('#sel-filtro-sede').selectOption({ label: sede });
+});
+
+Cuando('elijo en el inicio el estado {string}', async ({ page }, estado) => {
+  await page.getByRole('group', { name: 'Estado del préstamo' }).getByRole('button', { name: estado }).click();
+});
+
+Cuando('paso al mes siguiente', async ({ page }) => {
+  await page.locator('#btn-mes-siguiente').click();
+});
+
+Cuando('paso al mes anterior', async ({ page }) => {
+  await page.locator('#btn-mes-anterior').click();
 });

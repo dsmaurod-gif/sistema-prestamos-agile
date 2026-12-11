@@ -20,9 +20,9 @@ insert into parametros (clave, valor, nota) values
   ('mora_diaria',       '0.01',              'Mora: 1% por día de atraso (confirmado)'),
   ('fecha_referencia',  '',                  'SOLO DEMO: fecha simulada AAAA-MM-DD. Vacío = fecha real');
 
--- Un trabajador por sede + un administrador (correos de ejemplo)
+-- Un asesor de sede (rol TRABAJADOR) por sede + un administrador (correos de ejemplo)
 insert into trabajadores (sede_id, nombre, email, rol)
-select s.id, 'Trabajador ' || s.ciudad, 'trabajador.' || lower(s.ciudad) || '@prestamos.demo', 'TRABAJADOR'
+select s.id, 'Asesor ' || s.ciudad, 'trabajador.' || lower(s.ciudad) || '@prestamos.demo', 'TRABAJADOR'
   from sedes s;
 insert into trabajadores (sede_id, nombre, email, rol)
 select id, 'Administrador', 'admin@prestamos.demo', 'ADMIN' from sedes where ciudad = 'Trujillo';

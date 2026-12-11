@@ -65,7 +65,7 @@ describe('con sesión de trabajador', () => {
     const r = await rpc(trabajador, 'fn_registrar_pago', { p_prestamo: p.id, p_monto: 1, p_medio: 'EFECTIVO' });
     expect(r.status).toBe(200);
     const c = await rpc(trabajador, 'fn_comprobante', { p_pago: r.datos });
-    expect(c.datos.trabajador).toBe('Trabajador Trujillo');
+    expect(c.datos.trabajador).toBe('Asesor Trujillo');
     expect(c.datos.sede).toBe('Sede Trujillo');
   });
 

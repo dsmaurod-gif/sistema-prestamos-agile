@@ -134,6 +134,8 @@ export interface FilaCartera {
 export interface CarteraParams {
   p_sede?: number | null;
   p_todas?: boolean;
+  /** Mes a consultar ('AAAA-MM-DD', cualquier día del mes); sin valor, el mes actual. */
+  p_mes?: string | null;
 }
 
 export type EstadoCartera = 'VIGENTE' | 'MOROSO' | 'PAGADO' | 'JUDICIAL';

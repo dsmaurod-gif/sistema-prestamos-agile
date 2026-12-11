@@ -66,7 +66,7 @@ export class AuthService {
         .eq('auth_user_id', authUserId)
         .single(),
     );
-    if (!activo) throw new ErrorBaseDatos('Trabajador inactivo.');
+    if (!activo) throw new ErrorBaseDatos('Asesor inactivo.');
     this.trabajadorActual.set(trabajador);
   }
 }

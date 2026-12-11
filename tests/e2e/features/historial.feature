@@ -25,3 +25,12 @@ Característica: Historial de préstamos con filtros
     Y voy a "/prestamos"
     Cuando filtro el historial con desembolso desde "2030-01-01" hasta "2030-12-31"
     Entonces veo el texto "No hay préstamos que coincidan con los filtros"
+
+  Escenario: Un préstamo judicial no permite registrar pagos
+    Dado que los datos de ejemplo están cargados con fecha del sistema "2026-06-10"
+    Y que inicié sesión como "asesor@prestamos.demo"
+    Y voy a "/prestamos"
+    Cuando filtro el historial por estado "Judiciales"
+    Y abro del historial el préstamo de "DNI 70000004"
+    Entonces veo el texto "Cliente judicial: no se permiten pagos de este préstamo."
+    Y no veo el texto "Registrar pago"

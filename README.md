@@ -8,7 +8,7 @@ Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo u
 
 | Ruta | Qué hace |
 |---|---|
-| `/inicio` | Cartera de la sede en dos bloques: préstamos que vencen este mes y morosos, con color por vencimiento y cobro directo. El asesor puede elegir otra sede o todas. "Ver más" lleva a `/prestamos` |
+| `/inicio` | Una sola tabla de préstamos con filtros. Sin filtros muestra la cartera de la sede (vigentes con una cuota por cobrar en el mes y morosos); con Anterior y Siguiente se navega por mes: cada mes muestra las cuotas que vencen en él (sin pagar) y los morosos de hoy, y en Pagados los préstamos sin deuda vencida con la cuota de ese mes pagada (un adelanto cuenta en el mes en que vencía la cuota); Judiciales muestra todos los clientes judiciales. El color del estado indica el vencimiento (amarillo hoy, verde esta semana, rojo moroso; solo en el mes actual) y se puede cobrar desde la fila. Los pagados, judiciales y otras sedes se ven al buscarlos. Un cliente judicial no admite pagos y un préstamo con cuotas vencidas avisa "Debes cancelar tus deudas". El asesor puede elegir otra sede o todas. "Ver más" lleva a `/prestamos` |
 | `/prestamos` | Historial con filtros (cliente, estado vigente/moroso/pagado/judicial, sede, rango de fechas), detalle, registro de pagos con comprobante imprimible y contrato |
 | `/prestamos/nuevo` | Evaluación y aprobación (admite fecha de desembolso pasada) |
 | `/clientes`, `/clientes/:id` | Búsqueda, registro y ficha del cliente |
@@ -18,7 +18,7 @@ Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo u
 
 ```
 /docs       HU y criterios (03), especificación de cartera, mora y pagos (04), contrato de API
-/sql        01_schema, 02_funciones, 03_seed_base, 04_seed_demo, 05_vincular_auth (en ese orden); 06 migra bases v1.3
+/sql        01_schema, 02_funciones, 03_seed_base, 04_seed_demo, 05_vincular_auth (en ese orden); 06 migra bases v1.3; 12 renombra a "Asesor X" a los trabajadores de una base ya desplegada
 /scripts    Configuración del frontend y despliegue local (scripts/local)
 /tests      db (integración con PGlite), api (permisos vía PostgREST), e2e (Gherkin + Playwright)
 /frontend   Aplicación Angular
