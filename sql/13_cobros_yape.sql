@@ -90,7 +90,7 @@ $$;
 
 -- ---------- Estado de un cobro (trabajador que lo creó, asesor o admin) ----------
 create or replace function fn_cobro_obtener(p_cobro uuid)
-returns table (id uuid, numero bigint, monto numeric, estado text, vence_en timestamptz, pago_id uuid)
+returns table (id uuid, numero bigint, monto numeric, estado text, vence_en timestamptz, pago_id uuid, mp_payment_id text)
 language plpgsql security definer set search_path = public as $$
 declare v_t trabajadores%rowtype := fn_sesion(); c cobros%rowtype;
 begin
@@ -101,7 +101,7 @@ begin
   end if;
   return query select c.id, c.numero, c.monto,
          case when c.estado = 'PENDIENTE' and c.vence_en < now() then 'EXPIRADO' else c.estado end,
-         c.vence_en, c.pago_id;
+         c.vence_en, c.pago_id, c.mp_payment_id;
 end $$;
 
 -- ---------- Cancelar un cobro pendiente ----------
@@ -116,6 +116,22 @@ begin
   end if;
   if c.estado <> 'PENDIENTE' then raise exception 'El cobro ya no está pendiente.'; end if;
   update cobros set estado = 'CANCELADO' where id = p_cobro;
+end $$;
+
+-- ---------- Asociar al cobro el pago creado en Mercado Pago ----------
+-- Lo llama la Edge Function `pagar-cobro` (sin sesión: el cliente no es usuario) con el secreto compartido.
+-- Mercado Pago es quien dice si ese pago fue aprobado; aquí solo se guarda a qué cobro pertenece.
+create or replace function fn_cobro_asociar_pago(p_token text, p_secreto text, p_mp_payment_id text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_secreto text := (select valor from secretos where clave = 'cobro_secreto'); c cobros%rowtype;
+begin
+  if v_secreto is null or p_secreto is distinct from v_secreto then
+    raise exception 'Confirmación de cobro no autorizada.';
+  end if;
+  select * into c from cobros where token = p_token for update;
+  if not found then raise exception 'Cobro no encontrado.'; end if;
+  if c.estado <> 'PENDIENTE' then raise exception 'El cobro ya no está pendiente.'; end if;
+  update cobros set mp_payment_id = p_mp_payment_id where id = c.id;
 end $$;
 
 -- ---------- Registrar el pago de un cobro confirmado por Mercado Pago ----------
@@ -141,6 +157,9 @@ begin
   if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR', 'ADMIN') then
     raise exception 'Este cobro lo creó otro trabajador.';
   end if;
+  if c.mp_payment_id is distinct from p_mp_payment_id then
+    raise exception 'El pago confirmado no corresponde a este cobro.';
+  end if;
   if p_mp_monto is distinct from c.monto then
     raise exception 'El monto aprobado (S/ %) no coincide con el del cobro (S/ %).',
       to_char(p_mp_monto, 'FM999,990.00'), to_char(c.monto, 'FM999,990.00');
@@ -161,11 +180,12 @@ do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
     revoke all on table cobros, secretos from anon, authenticated;
     revoke all on function fn_crear_cobro(uuid, numeric), fn_cobro_publico(text), fn_cobro_obtener(uuid),
-                           fn_cobro_cancelar(uuid), fn_cobro_registrar(uuid, text, text, numeric)
+                           fn_cobro_cancelar(uuid), fn_cobro_registrar(uuid, text, text, numeric),
+                           fn_cobro_asociar_pago(text, text, text)
       from public, anon, authenticated;
     grant execute on function fn_crear_cobro(uuid, numeric), fn_cobro_obtener(uuid), fn_cobro_cancelar(uuid),
                               fn_cobro_registrar(uuid, text, text, numeric) to authenticated;
-    grant execute on function fn_cobro_publico(text) to anon, authenticated;
+    grant execute on function fn_cobro_publico(text), fn_cobro_asociar_pago(text, text, text) to anon, authenticated;
   end if;
 end $$;
 

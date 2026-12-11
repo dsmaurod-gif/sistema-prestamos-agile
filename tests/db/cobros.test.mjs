@@ -15,8 +15,13 @@ beforeEach(async () => {
 });
 
 const crear = (monto, p = prestamo) => uno(db, `select * from fn_crear_cobro($1, $2)`, [p, monto]);
-const registrar = (cobro, secreto = SECRETO, mpId = 'MP-1', mpMonto) =>
-  valor(db, `select fn_cobro_registrar($1, $2, $3, $4)`, [cobro.id, secreto, mpId, mpMonto ?? cobro.monto]);
+const asociar = (cobro, mpId = 'MP-1', secreto = SECRETO) =>
+  db.query(`select fn_cobro_asociar_pago($1, $2, $3)`, [cobro.token, secreto, mpId]);
+/** Lo que hace la Edge Function: el cliente paga (se asocia el pago) y luego se confirma y registra. */
+const registrar = async (cobro, secreto = SECRETO, mpId = 'MP-1', mpMonto) => {
+  await asociar(cobro, mpId);
+  return valor(db, `select fn_cobro_registrar($1, $2, $3, $4)`, [cobro.id, secreto, mpId, mpMonto ?? cobro.monto]);
+};
 
 describe('crear un cobro', () => {
   it('fija el monto, genera un token de 64 caracteres y una vigencia de 15 minutos', async () => {
@@ -76,7 +81,7 @@ describe('registrar el pago de un cobro', () => {
   it('es idempotente: confirmar dos veces devuelve el mismo pago y no duplica', async () => {
     const c = await crear(100);
     const uno1 = await registrar(c);
-    const dos = await registrar(c);
+    const dos = await valor(db, `select fn_cobro_registrar($1, $2, 'MP-1', 100)`, [c.id, SECRETO]);
     expect(dos).toBe(uno1);
     expect(Number(await valor(db, `select count(*) from pagos`))).toBe(1);
   });
@@ -101,10 +106,23 @@ describe('registrar el pago de un cobro', () => {
     await expect(registrar(b, SECRETO, 'MP-9')).rejects.toThrow(/unique|duplicate/i);
   });
 
+  it('no se registra un pago distinto del que el cliente asoció al cobro', async () => {
+    const c = await crear(100);
+    await asociar(c, 'MP-REAL');
+    await expect(valor(db, `select fn_cobro_registrar($1, $2, 'MP-AJENO', 100)`, [c.id, SECRETO])).rejects.toThrow(/no corresponde/);
+  });
+
+  it('asociar el pago exige el secreto y un cobro pendiente', async () => {
+    const c = await crear(100);
+    await expect(asociar(c, 'MP-1', 'malo')).rejects.toThrow(/no autorizada/);
+    await db.query(`select fn_cobro_cancelar($1)`, [c.id]);
+    await expect(asociar(c)).rejects.toThrow(/ya no está pendiente/);
+  });
+
   it('un cobro cancelado no se registra', async () => {
     const c = await crear(100);
     await db.query(`select fn_cobro_cancelar($1)`, [c.id]);
-    await expect(registrar(c)).rejects.toThrow(/cancelado/);
+    await expect(registrar(c)).rejects.toThrow(/ya no está pendiente/);
   });
 
   it('otro trabajador no puede confirmar ni ver un cobro ajeno, pero un asesor sí', async () => {
