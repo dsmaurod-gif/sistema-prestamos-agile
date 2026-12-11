@@ -451,8 +451,15 @@
     }
   },
 
+  // Cobro con QR de Yape. verify_jwt = false porque la sesión no la valida la pasarela de Supabase:
+  // estado-cobro la valida la base de datos (fn_sesion) y pagar-cobro es la página pública del cliente.
+  "functions": {
+    "pagar-cobro": { "verify_jwt": false },
+    "estado-cobro": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
-    "enabled": false,
+    "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
     // `per_worker` (default) — enables hot reload during local development.
     // `oneshot` — fallback mode if hot reload causes issues (e.g. in large repos or with symlinks).

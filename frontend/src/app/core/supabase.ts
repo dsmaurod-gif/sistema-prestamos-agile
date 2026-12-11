@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../environments/environment';
 import { FuncionesRpc } from './contrato';
 
@@ -25,6 +25,20 @@ export async function rpc<F extends keyof FuncionesRpc>(
   params: FuncionesRpc[F]['params'],
 ): Promise<FuncionesRpc[F]['respuesta']> {
   return resultado(await db.rpc(funcion, params));
+}
+
+/** Llama a una Edge Function y lanza su mensaje de error (en español) si responde con un error. */
+export async function funcion<T>(db: SupabaseClient, nombre: string, cuerpo: object): Promise<T> {
+  const { data, error } = await db.functions.invoke<T>(nombre, { body: cuerpo });
+  if (error) {
+    let mensaje = 'No se pudo completar la operación. Intente nuevamente.';
+    if (error instanceof FunctionsHttpError) {
+      const detalle = (await error.context.json().catch(() => null)) as { error?: string } | null;
+      if (detalle?.error) mensaje = detalle.error;
+    }
+    throw new ErrorBaseDatos(mensaje);
+  }
+  return data as T;
 }
 
 /** Texto para mostrar en un aviso a partir de cualquier error capturado. */

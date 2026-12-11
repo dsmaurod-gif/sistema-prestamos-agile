@@ -165,6 +165,49 @@ export interface PrestamoHistorial {
   estado: EstadoCartera;
 }
 
+// ---------- Cobro con QR de Yape (sql/13_cobros_yape.sql y Edge Functions) ----------
+
+/** Cobro recién creado: el QR lleva /pagar/{token}; el monto lo fijó el servidor. */
+export interface CobroCreado {
+  id: Uuid;
+  numero: number;
+  token: string;
+  monto: number;
+  vence_en: string;
+}
+
+/** Lo que ve el cliente al abrir el QR (sin sesión). */
+export interface CobroPublico {
+  id: Uuid;
+  numero: number;
+  monto: number;
+  estado: 'PENDIENTE' | 'REGISTRADO' | 'CANCELADO' | 'EXPIRADO';
+  vence_en: string;
+  mp_payment_id: string | null;
+}
+
+/** Respuesta de la Edge Function estado-cobro (la consulta la pantalla del trabajador). */
+export interface EstadoCobro {
+  estado: 'PENDIENTE' | 'REGISTRADO' | 'CANCELADO' | 'EXPIRADO';
+  pago_id?: Uuid;
+  intento?: 'RECHAZADO' | 'EN_PROCESO';
+  mensaje?: string;
+}
+
+/** Respuesta de la Edge Function pagar-cobro (la usa la página del cliente). */
+export interface ResultadoPagoCobro {
+  estado: 'APROBADO' | 'RECHAZADO' | 'EN_PROCESO';
+  mensaje: string;
+}
+
+export interface PagarCobroParams {
+  token: string;
+  celular: string;
+  otp: string;
+  email: string;
+}
+
+
 /** Cada función del contrato con sus parámetros y su respuesta. */
 export interface FuncionesRpc {
   fn_registrar_cliente: { params: RegistrarClienteParams; respuesta: Uuid };
@@ -183,6 +226,11 @@ export interface FuncionesRpc {
   fn_comprobante: { params: { p_pago: Uuid }; respuesta: Comprobante };
   fn_cartera_inicio: { params: CarteraParams; respuesta: FilaCartera[] };
   fn_buscar_prestamos: { params: BuscarPrestamosParams; respuesta: PrestamoHistorial[] };
+  /** Crea un cobro con QR de Yape (monto fijado por el servidor, vigencia de 15 minutos). */
+  fn_crear_cobro: { params: { p_prestamo: Uuid; p_monto: number }; respuesta: CobroCreado[] };
+  /** Lo que ve el cliente por el token del QR; sin sesión. */
+  fn_cobro_publico: { params: { p_token: string }; respuesta: CobroPublico[] };
+  fn_cobro_cancelar: { params: { p_cobro: Uuid }; respuesta: null };
 }
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------

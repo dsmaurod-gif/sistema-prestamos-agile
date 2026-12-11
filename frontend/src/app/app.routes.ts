@@ -9,6 +9,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/login').then((m) => m.Login),
   },
   {
+    path: 'pagar/:token',
+    title: 'Pago con Yape',
+    loadComponent: () => import('./pages/pagar').then((m) => m.Pagar),
+  },
+  {
     path: '',
     component: Layout,
     canActivate: [authGuard],

@@ -35,6 +35,8 @@ Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo
 
 > **Base ya desplegada con la v1.3** (bitácora, RUC, sin tabla `pagos`): ejecutar una vez `06_migrar_desde_v1_3.sql`, luego `02_funciones.sql` y, tras crear el usuario del asesor, `05_vincular_auth.sql`. Conserva clientes, préstamos y cuotas.
 
+> **Cobro con QR de Yape (opcional):** el integrador ejecuta `13_cobros_yape.sql` y inserta en la tabla `secretos` la fila `cobro_secreto` (un valor aleatorio). Luego, con la CLI de Supabase: `npx supabase secrets set MP_ACCESS_TOKEN=… MP_PUBLIC_KEY=… COBRO_SECRET=<el mismo valor>` y `npx supabase functions deploy pagar-cobro estado-cobro --project-ref <ref>`. Con llaves `TEST-` de Mercado Pago el dinero es simulado (celular `111111111`, código `123456` = aprobado). Para probarlo en local: `npx supabase functions serve --env-file <archivo ignorado por git>`. Detalle en `docs/CONTRATO_API.md`.
+
 ## Desarrollo
 
 1. Copiar `.env.example` a `.env` (en la raíz) con la URL y la llave **pública** de Supabase.

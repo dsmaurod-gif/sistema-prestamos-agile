@@ -1,0 +1,119 @@
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { Aviso } from '../components/aviso';
+import { CobroPublico, ResultadoPagoCobro } from '../core/contrato';
+import { MontoPipe } from '../core/formato';
+import { mensajeDeError } from '../core/supabase';
+import { CobrosService } from '../services/cobros.service';
+
+/** Página pública del QR: el cliente ve el monto fijo y paga con su celular y el código de la app Yape. */
+@Component({
+  selector: 'app-pagina-pagar',
+  imports: [FormsModule, Aviso, MontoPipe],
+  template: `
+    <main class="grid min-h-screen place-items-center bg-linear-to-br from-vino-900 via-vino-800 to-vino-950 px-4 py-8">
+      <section class="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl" aria-label="Pago con Yape">
+        <h1 class="text-xl font-semibold text-slate-900">Pago con Yape</h1>
+        <app-aviso [mensaje]="error()" />
+
+        @if (cargando()) {
+          <p class="text-sm text-slate-500">Cargando cobro…</p>
+        } @else if (cobro(); as c) {
+          <div class="rounded-xl bg-slate-50 p-4 text-center">
+            <p class="text-sm text-slate-500">Cobro N° {{ c.numero }}</p>
+            <p id="monto-cobro" class="text-3xl font-semibold text-slate-900">{{ c.monto | monto }}</p>
+            <p class="text-xs text-slate-500">Monto fijo: no se puede modificar.</p>
+          </div>
+
+          @if (resultado(); as r) {
+            <app-aviso [tipo]="r.estado === 'APROBADO' ? 'info' : 'advertencia'" [mensaje]="r.mensaje" />
+          }
+
+          @if (resultado()?.estado === 'APROBADO' || c.estado === 'REGISTRADO') {
+            <p class="text-center text-sm font-medium text-green-700">Pago recibido. Gracias.</p>
+          } @else if (c.estado === 'EXPIRADO' || c.estado === 'CANCELADO') {
+            <app-aviso tipo="advertencia" [mensaje]="c.estado === 'EXPIRADO' ? 'Este cobro venció. Pida un QR nuevo.' : 'Este cobro fue cancelado.'" />
+          } @else if (resultado()?.estado === 'EN_PROCESO') {
+            <p class="text-center text-sm text-slate-600">Su pago está en proceso. No vuelva a pagar.</p>
+          } @else {
+            <form class="space-y-3" (ngSubmit)="pagar()">
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Celular de Yape</span>
+                <input name="celular" [ngModel]="celular()" (ngModelChange)="celular.set($event)" inputmode="numeric" maxlength="9" autocomplete="tel-national" placeholder="9XXXXXXXX"
+                  class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </label>
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Código de aprobación (6 dígitos de la app Yape)</span>
+                <input name="otp" [ngModel]="otp()" (ngModelChange)="otp.set($event)" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456"
+                  class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </label>
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">Correo electrónico</span>
+                <input name="email" type="email" [ngModel]="email()" (ngModelChange)="email.set($event)" autocomplete="email" placeholder="correo@ejemplo.com"
+                  class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </label>
+              @if (motivo(); as m) {
+                <p class="text-xs text-slate-500">{{ m }}</p>
+              }
+              <button type="submit" [disabled]="!!motivo() || enviando()"
+                class="w-full rounded-xl bg-vino-700 px-4 py-3 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
+                {{ enviando() ? 'Procesando…' : 'Pagar ' + (c.monto | monto) }}
+              </button>
+            </form>
+          }
+        }
+      </section>
+    </main>
+  `,
+})
+export class Pagar implements OnInit {
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly cobros = inject(CobrosService);
+
+  protected readonly cobro = signal<CobroPublico | null>(null);
+  protected readonly cargando = signal(true);
+  protected readonly enviando = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly resultado = signal<ResultadoPagoCobro | null>(null);
+
+  protected readonly celular = signal('');
+  protected readonly otp = signal('');
+  protected readonly email = signal('');
+  private readonly token = this.ruta.snapshot.paramMap.get('token') ?? '';
+
+  protected readonly motivo = computed(() => {
+    if (!/^\d{9}$/.test(this.celular().trim())) return 'El celular de Yape tiene 9 dígitos.';
+    if (!/^\d{6}$/.test(this.otp().trim())) return 'El código de la app Yape tiene 6 dígitos.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email().trim())) return 'Ingrese un correo válido.';
+    return null;
+  });
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const c = await this.cobros.publico(this.token);
+      this.cobro.set(c);
+      if (!c) this.error.set('El enlace de cobro no es válido.');
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async pagar(): Promise<void> {
+    if (this.enviando() || this.motivo()) return;
+    this.enviando.set(true);
+    this.error.set(null);
+    try {
+      this.resultado.set(
+        await this.cobros.pagar({ token: this.token, celular: this.celular().trim(), otp: this.otp().trim(), email: this.email().trim() }),
+      );
+      this.cobro.set(await this.cobros.publico(this.token));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.enviando.set(false);
+    }
+  }
+}
