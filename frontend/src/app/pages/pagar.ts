@@ -83,7 +83,7 @@ export class Pagar implements OnInit {
   private readonly token = this.ruta.snapshot.paramMap.get('token') ?? '';
 
   protected readonly motivo = computed(() => {
-    if (!/^9\d{8}$/.test(this.celular().trim())) return 'El celular de Yape tiene 9 dígitos y empieza con 9.';
+    if (!/^\d{9}$/.test(this.celular().trim())) return 'El celular de Yape tiene 9 dígitos.';
     if (!/^\d{6}$/.test(this.otp().trim())) return 'El código de la app Yape tiene 6 dígitos.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email().trim())) return 'Ingrese un correo válido.';
     return null;

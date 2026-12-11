@@ -46,7 +46,7 @@ const MENSAJE_ESTADO: Record<string, string> = {
   CANCELADO: 'Este cobro fue cancelado.',
 };
 
-const CELULAR = /^9\d{8}$/;
+const CELULAR = /^\d{9}$/;
 const OTP = /^\d{6}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TOKEN = /^[0-9a-f]{64}$/;
