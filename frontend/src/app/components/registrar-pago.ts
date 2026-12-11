@@ -3,7 +3,9 @@ import { CuotaCalculada, MedioPago, Uuid } from '../core/contrato';
 import { FechaPipe, MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
+import { CobrosService } from '../services/cobros.service';
 import { Aviso } from './aviso';
+import { CobroYape } from './cobro-yape';
 import { ComprobantePago, TEXTO_MEDIO_PAGO } from './comprobante-pago';
 
 type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
@@ -20,7 +22,7 @@ export interface PagoRegistrado {
  */
 @Component({
   selector: 'app-registrar-pago',
-  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago],
+  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape],
   template: `
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
@@ -106,10 +108,23 @@ export interface PagoRegistrado {
         @if (motivoInvalido(); as motivo) {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
         }
-        <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
-          class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
-          {{ guardando() ? 'Registrando…' : 'Registrar pago' }}
-        </button>
+        @if (cobrandoQr()) {
+          <app-cobro-yape [prestamoId]="prestamoId()" [monto]="montoNumero()" (registrado)="cobroRegistrado($event)" (cerrado)="cobrandoQr.set(false)" />
+        } @else {
+          @if (medio() === 'YAPE' && qrDisponible()) {
+            <button type="button" (click)="cobrandoQr.set(true)" [disabled]="!!motivoInvalido()"
+              class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
+              Cobrar con QR de Yape
+            </button>
+          }
+          @if (medio() !== 'YAPE' || !qrObligatorio()) {
+            <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
+              class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50"
+              [class]="medio() === 'YAPE' && qrDisponible() ? 'ml-2 !bg-white !text-slate-700 border border-slate-300 hover:!bg-slate-50' : ''">
+              {{ guardando() ? 'Registrando…' : medio() === 'YAPE' && qrDisponible() ? 'Registrar sin QR (manual)' : 'Registrar pago' }}
+            </button>
+          }
+        }
           }
         }
       }
@@ -118,6 +133,7 @@ export interface PagoRegistrado {
 })
 export class RegistrarPago {
   private readonly pagos = inject(PagosService);
+  private readonly cobros = inject(CobrosService);
 
   readonly prestamoId = input.required<Uuid>();
   readonly pagado = output<PagoRegistrado>();
@@ -134,6 +150,10 @@ export class RegistrarPago {
   protected readonly guardando = signal(false);
   protected readonly pagoId = signal<Uuid | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly cobrandoQr = signal(false);
+  protected readonly qrDisponible = signal(false);
+  protected readonly qrObligatorio = signal(false);
+  protected readonly montoNumero = computed(() => Number(this.monto()));
 
   protected readonly pendientes = computed(() =>
     this.cuotas()
@@ -174,6 +194,24 @@ export class RegistrarPago {
 
   constructor() {
     effect(() => void this.cargar(this.prestamoId()));
+    void this.cobros
+      .configuracion()
+      .then((c) => {
+        this.qrDisponible.set(c.disponible);
+        this.qrObligatorio.set(c.obligatorio);
+      })
+      .catch(() => undefined);
+  }
+
+  protected async cobroRegistrado(pagoId: Uuid): Promise<void> {
+    this.cobrandoQr.set(false);
+    this.pagoId.set(pagoId);
+    try {
+      this.cuotas.set(await this.pagos.cuotas(this.prestamoId()));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    }
+    this.pagado.emit({ prestamoId: this.prestamoId(), pagoId });
   }
 
   protected elegir(modalidad: Modalidad): void {
@@ -210,6 +248,7 @@ export class RegistrarPago {
   }
 
   protected nuevoPago(): void {
+    this.cobrandoQr.set(false);
     this.pagoId.set(null);
     this.modalidad.set('EXIGIBLE');
     this.montoAmortizacion.set('');
