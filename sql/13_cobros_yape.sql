@@ -78,13 +78,14 @@ begin
 end $$;
 
 -- ---------- Lo que ve el cliente al abrir el QR (sin sesión) ----------
--- Solo monto, estado y vigencia; el token (64 caracteres al azar) es lo que autoriza la consulta.
+-- Solo monto, estado, vigencia y el último intento de pago (para no cobrar dos veces); el token
+-- (64 caracteres al azar) es lo que autoriza la consulta. El id del pago de Mercado Pago no da acceso a nada.
 create or replace function fn_cobro_publico(p_token text)
-returns table (id uuid, numero bigint, monto numeric, estado text, vence_en timestamptz)
+returns table (id uuid, numero bigint, monto numeric, estado text, vence_en timestamptz, mp_payment_id text)
 language sql stable security definer set search_path = public as $$
   select c.id, c.numero, c.monto,
          case when c.estado = 'PENDIENTE' and c.vence_en < now() then 'EXPIRADO' else c.estado end,
-         c.vence_en
+         c.vence_en, c.mp_payment_id
     from cobros c where c.token = p_token
 $$;
 

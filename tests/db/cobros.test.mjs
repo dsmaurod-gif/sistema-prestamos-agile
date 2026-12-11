@@ -51,12 +51,12 @@ describe('crear un cobro', () => {
 });
 
 describe('lo que ve el cliente', () => {
-  it('solo monto, estado y vigencia, por el token', async () => {
+  it('solo monto, estado, vigencia y último intento, por el token', async () => {
     const c = await crear(100);
     const p = await uno(db, `select * from fn_cobro_publico($1)`, [c.token]);
     expect(p.estado).toBe('PENDIENTE');
     expect(n(p.monto)).toBe(100);
-    expect(Object.keys(p).sort()).toEqual(['estado', 'id', 'monto', 'numero', 'vence_en']);
+    expect(Object.keys(p).sort()).toEqual(['estado', 'id', 'monto', 'mp_payment_id', 'numero', 'vence_en']);
   });
 
   it('un token desconocido no devuelve nada y uno vencido figura EXPIRADO', async () => {
