@@ -356,6 +356,10 @@ begin
   if p_medio is null or p_medio not in ('EFECTIVO','YAPE','TRANSFERENCIA') then
     raise exception 'El medio de pago debe ser Efectivo, Yape o Transferencia.';
   end if;
+  if p_medio = 'YAPE' and fn_param_txt('yape_requiere_cobro') = 'SI'
+     and coalesce(current_setting('app.cobro_ok', true), '') <> 'on' then
+    raise exception 'Los pagos con Yape se cobran con el QR: use «Cobrar con QR de Yape».';
+  end if;
   if p_monto is null or p_monto <= 0 then raise exception 'El monto debe ser mayor a 0.'; end if;
   if p_monto <> round(p_monto, 2) then raise exception 'El monto debe tener como máximo 2 decimales.'; end if;
 
