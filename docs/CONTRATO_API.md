@@ -76,6 +76,16 @@ Historial `/prestamos`. Parámetros opcionales: `p_cliente uuid`, `p_estado` (`V
 - `fn_fecha_hoy()` → fecha operativa (`America/Lima` o la simulada).
 - `fn_fijar_fecha_referencia(p_fecha text)` → solo `ADMIN`; `''` vuelve a la fecha real.
 
+### Cobro con QR de Yape (`sql/13_cobros_yape.sql`)
+Flujo: el trabajador crea un cobro con monto fijo → el QR lleva `/pagar/{token}` → el cliente paga con su celular de Yape y el código de 6 dígitos de la app (Mercado Pago, sandbox con llaves `TEST-`) → la pantalla del trabajador consulta el estado y la Edge Function registra el pago con `fn_registrar_pago(..., 'YAPE')`. Si el script 13 no está aplicado, la interfaz conserva el registro manual de Yape.
+- `fn_crear_cobro(p_prestamo, p_monto)` → `id, numero, token, monto, vence_en` (vigencia: parámetro `cobro_minutos`, 15; tope: `yape_monto_maximo`, 2000).
+- `fn_cobro_publico(p_token)` → `id, numero, monto, estado, vence_en, mp_payment_id`. Sin sesión; es lo único que ve el cliente.
+- `fn_cobro_cancelar(p_cobro)`. `fn_cobro_obtener`, `fn_cobro_asociar_pago` y `fn_cobro_registrar` las usan las Edge Functions (las dos últimas exigen el secreto compartido).
+- Edge Function `pagar-cobro` (pública): `{token, celular, otp, email}` → `{estado: APROBADO|RECHAZADO|EN_PROCESO, mensaje}`. El monto sale siempre de la base de datos.
+- Edge Function `estado-cobro` (sesión del trabajador): `{cobro}` → `{estado: PENDIENTE|REGISTRADO|CANCELADO|EXPIRADO, pago_id?, intento?, mensaje?}`. Confirma con Mercado Pago (aprobado, mismo cobro, método Yape, monto exacto) antes de registrar; es idempotente.
+- Parámetro `yape_requiere_cobro`: `NO` (por defecto) permite también el Yape manual; `SI` exige el QR.
+- Secretos de las Edge Functions: `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `COBRO_SECRET`; el mismo valor de `COBRO_SECRET` va en la fila `cobro_secreto` de la tabla `secretos`.
+
 ## 3. Lectura de tablas (con `.from()`)
 
 | Tabla | Campos principales |
