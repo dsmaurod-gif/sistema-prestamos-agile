@@ -213,7 +213,7 @@ export class Layout implements OnInit {
     return (palabras[0]?.[0] ?? '') + (palabras[1]?.[0] ?? '');
   });
   protected readonly rolTexto = computed(
-    () => ({ ADMIN: 'Administrador', ASESOR: 'Asesor', TRABAJADOR: 'Trabajador' })[this.trabajador()?.rol ?? 'TRABAJADOR'],
+    () => ({ ADMIN: 'Administrador', ASESOR: 'Asesor', TRABAJADOR: 'Asesor' })[this.trabajador()?.rol ?? 'TRABAJADOR'],
   );
 
   async ngOnInit(): Promise<void> {

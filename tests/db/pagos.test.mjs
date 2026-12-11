@@ -43,7 +43,7 @@ describe('validaciones del pago', () => {
       [id],
     );
     expect(p.ciudad).toBe('Piura');
-    expect(p.nombre).toBe('Trabajador Piura');
+    expect(p.nombre).toBe('Asesor Piura');
     expect(p.f).toBe('2026-01-20');
     expect(p.medio).toBe('TRANSFERENCIA');
     expect(n(Number(p.capital) + Number(p.interes) + Number(p.mora))).toBe(100);
@@ -162,6 +162,29 @@ describe('amortización parcial y congelamiento de mora', () => {
   });
 });
 
+describe('cliente judicial', () => {
+  it('un cliente EXTRAJUDICIAL no puede registrar pagos', async () => {
+    await db.query(`update clientes set estado = 'EXTRAJUDICIAL' where id = $1`, [cliente]);
+    await expect(pagar(db, prestamo, 10)).rejects.toThrow(/judicial/i);
+    expect(await valor(db, `select count(*) from pagos where prestamo_id = $1`, [prestamo])).toBe(0);
+  });
+
+  it('el cliente que pasa a EXTRAJUDICIAL por el año de mora ya no puede pagar', async () => {
+    await fijarFecha(db, '2026-02-01');
+    await db.query(`select fn_actualizar_estados(null)`);
+    await fijarFecha(db, '2027-02-02'); // más de 365 días como moroso sin pagos
+    await db.query(`select fn_actualizar_estados(null)`);
+    expect(await estadoCliente()).toBe('EXTRAJUDICIAL');
+    await expect(pagar(db, prestamo, 10)).rejects.toThrow(/judicial/i);
+  });
+
+  it('un cliente moroso (aún no judicial) sí puede pagar', async () => {
+    await fijarFecha(db, '2026-02-01');
+    await pagar(db, prestamo, 10);
+    expect(await estadoCliente()).toBe('MOROSO');
+  });
+});
+
 describe('comprobante', () => {
   it('trae los datos exigidos por el requisito 4.2', async () => {
     await fijarFecha(db, '2026-02-10');
@@ -172,7 +195,7 @@ describe('comprobante', () => {
       medio: 'YAPE',
       fecha: '2026-02-10',
       sede: 'Sede Trujillo',
-      trabajador: 'Trabajador Trujillo',
+      trabajador: 'Asesor Trujillo',
       cliente: { nombres: 'PRUEBA', apellidos: 'CLIENTE TEST' },
       prestamo: { id: prestamo },
       cancelado: false,

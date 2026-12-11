@@ -61,6 +61,10 @@ export interface PagoRegistrado {
           </table>
         </div>
 
+          @if (vencidas().length > 0) {
+            <app-aviso [mensaje]="avisoDeudas()" />
+          }
+
           @if (pagoId()) {
             <button type="button" (click)="nuevoPago()" class="text-sm text-vino-700 underline hover:no-underline">Registrar otro pago</button>
           } @else {
@@ -137,6 +141,15 @@ export class RegistrarPago {
       .sort((a, b) => a.numero - b.numero),
   );
   protected readonly exigible = computed(() => montoExigible(this.cuotas()));
+  protected readonly vencidas = computed(() => this.pendientes().filter((c) => c.estado === 'VENCIDA'));
+  /** Regla del profesor: con deuda anterior no se pagan cuotas posteriores; hay que cancelar las vencidas primero. */
+  protected readonly avisoDeudas = computed(() => {
+    const n = this.vencidas().length;
+    if (n === 0) return null;
+    const deuda = sumarMontos(this.vencidas().map((c) => c.total_pendiente)).toFixed(2);
+    const cuotas = n === 1 ? 'tiene 1 cuota vencida' : `tiene ${n} cuotas vencidas`;
+    return `Debes cancelar tus deudas: este préstamo ${cuotas} por S/ ${deuda} (con mora)`;
+  });
   protected readonly totalPendiente = computed(() => sumarMontos(this.pendientes().map((c) => c.total_pendiente)));
   protected readonly monto = computed(() => {
     switch (this.modalidad()) {

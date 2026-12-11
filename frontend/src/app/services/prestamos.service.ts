@@ -78,6 +78,22 @@ export class PrestamosService {
     return rpc(this.db, 'fn_buscar_prestamos', filtros);
   }
 
+  /**
+   * Ids de los préstamos cuya cuota que VENCE entre dos fechas (inclusive, 'AAAA-MM-DD') ya está pagada,
+   * sin importar cuándo se pagó: un adelanto cuenta en el mes en que vencía la cuota.
+   */
+  async idsConCuotaDelMesPagada(desde: string, hasta: string): Promise<Set<Uuid>> {
+    const filas = resultado(
+      await this.db
+        .from('cuotas')
+        .select('prestamo_id')
+        .eq('estado', 'PAGADA')
+        .gte('fecha_vencimiento', desde)
+        .lte('fecha_vencimiento', hasta),
+    ) as { prestamo_id: Uuid }[];
+    return new Set(filas.map((f) => f.prestamo_id));
+  }
+
   /** Lista todas las sedes disponibles para el filtro de préstamos. */
   async listarSedes(): Promise<Sede[]> {
     return resultado(await this.db.from('sedes').select('id, nombre, ciudad').order('nombre'));

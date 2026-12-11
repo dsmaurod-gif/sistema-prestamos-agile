@@ -98,6 +98,42 @@ describe('bloques y exclusiones', () => {
   });
 });
 
+describe('navegación por mes', () => {
+  const enMes = (mes, ciudad = 'Trujillo', rol = 'TRABAJADOR') => cartera(ciudad, rol, `p_mes => '${mes}'::date`);
+
+  it('en otro mes aparecen las cuotas de ese mes, todo como vigente, y los morosos de hoy', async () => {
+    const alDia = await prestamoCon('2026-05-18'); // cuotas: 17/06, 17/07, 16/08
+    const moroso = await prestamoCon('2026-04-01'); // cuotas vencidas 01/05 y 31/05; 30/06 pendiente
+
+    expect(fila(await cartera(), alDia.id)).toMatchObject({ bloque: 'MES', color: 'AMARILLO', cuota_numero: 1 });
+    const julio = await enMes('2026-07-01');
+    expect(fila(julio, alDia.id)).toMatchObject({ bloque: 'MES', color: 'NEUTRO', cuota_numero: 2 });
+    expect(fila(julio, alDia.id).fecha_vencimiento.toISOString().slice(0, 10)).toBe('2026-07-17');
+    expect(fila(julio, moroso.id)).toMatchObject({ bloque: 'MOROSO', color: 'ROJO' });
+    // Cualquier día del mes sirve para elegirlo; un mes sin cuotas solo trae a los morosos
+    expect(fila(await enMes('2026-07-20'), alDia.id)).toMatchObject({ cuota_numero: 2 });
+    const octubre = await enMes('2026-10-01');
+    expect(fila(octubre, alDia.id)).toBeUndefined();
+    expect(fila(octubre, moroso.id)).toMatchObject({ bloque: 'MOROSO' });
+  });
+
+  it('si la cuota de ese mes ya se pagó por adelantado, no hay nada que cobrar y no aparece', async () => {
+    const adelantado = await prestamoCon('2026-05-18');
+    const dos = await valor(db, `select sum(total_pendiente) from fn_cuotas_prestamo($1) where numero <= 2`, [adelantado.id]);
+    await pagar(db, adelantado.id, Number(dos)); // cuota de junio (hoy) y de julio (adelanto)
+    expect(fila(await cartera(), adelantado.id)).toBeUndefined();
+    expect(fila(await enMes('2026-07-01'), adelantado.id)).toBeUndefined();
+    expect(fila(await enMes('2026-08-01'), adelantado.id)).toMatchObject({ bloque: 'MES', color: 'NEUTRO', cuota_numero: 3 });
+  });
+
+  it('un préstamo con deuda anterior sin vencer aparece en cada mes con su cuota', async () => {
+    const p = await prestamoCon('2026-05-21'); // cuotas: 20/06 (pendiente, aún no vence), 20/07, 19/08
+    expect(fila(await cartera(), p.id)).toMatchObject({ color: 'VERDE', cuota_numero: 1 });
+    expect(fila(await enMes('2026-07-01'), p.id)).toMatchObject({ color: 'NEUTRO', cuota_numero: 2 });
+    expect(fila(await enMes('2026-08-01'), p.id)).toMatchObject({ color: 'NEUTRO', cuota_numero: 3 });
+  });
+});
+
 describe('sede del usuario', () => {
   it('un trabajador solo ve su sede', async () => {
     await expect(cartera('Trujillo', 'TRABAJADOR', 'p_todas => true')).rejects.toThrow(/Solo un asesor/);

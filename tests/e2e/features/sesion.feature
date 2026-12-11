@@ -9,7 +9,7 @@ Característica: Inicio y cierre de sesión
 
   Escenario: Ingreso correcto y cierre de sesión
     Dado que inicié sesión como "trabajador.trujillo@prestamos.demo"
-    Entonces veo el texto "Trabajador Trujillo"
+    Entonces veo el texto "Asesor Trujillo"
     Y veo el texto "Sede Trujillo"
     Cuando cierro la sesión
     Entonces estoy en la página de inicio de sesión

@@ -277,7 +277,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
               <div class="no-imprimir overflow-x-auto rounded-xl border border-slate-200 scroll-fino">
                 <table class="min-w-full text-sm">
                   <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr><th class="px-4 py-3 font-medium">N°</th><th class="px-4 py-3 font-medium">Vencimiento</th><th class="px-4 py-3 text-right font-medium">Cuota</th><th class="px-4 py-3 text-right font-medium">Capital</th><th class="px-4 py-3 text-right font-medium">Interés</th><th class="px-4 py-3 text-right font-medium">Saldo</th><th class="px-4 py-3 font-medium">Estado</th></tr>
+                    <tr><th class="px-4 py-3 font-medium">N°</th><th class="px-4 py-3 font-medium">Vencimiento</th><th class="px-4 py-3 text-right font-medium">Cuota</th><th class="px-4 py-3 text-right font-medium">Capital</th><th class="px-4 py-3 text-right font-medium">Interés</th><th class="px-4 py-3 text-right font-medium">Saldo</th><th class="px-4 py-3 font-medium">Estado</th><th class="px-4 py-3 font-medium">Fecha de pago</th></tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
                     @for (cuota of cuotasOrdenadas(prestamo.cuotas); track cuota.id) {
@@ -289,6 +289,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
                         <td class="px-4 py-2.5 text-right">{{ monto(cuota.interes) }}</td>
                         <td class="px-4 py-2.5 text-right">{{ monto(cuota.saldo) }}</td>
                         <td class="px-4 py-2.5"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" [class]="estadoCuotaClase(cuota)">{{ estadoCuota(cuota.estado) }}</span></td>
+                        <td class="whitespace-nowrap px-4 py-2.5 text-slate-600">{{ cuota.fecha_pago ? fecha(cuota.fecha_pago) : '—' }}</td>
                       </tr>
                     }
                   </tbody>
@@ -296,7 +297,11 @@ const limpiarBusquedaCliente = (valor: string): string =>
               </div>
 
               <div class="no-imprimir">
-                <app-registrar-pago [prestamoId]="prestamo.id" (pagado)="alPagar(prestamo.id)" />
+                @if (prestamo.clientes.estado === 'EXTRAJUDICIAL') {
+                  <app-aviso mensaje="Cliente judicial: no se permiten pagos de este préstamo." />
+                } @else {
+                  <app-registrar-pago [prestamoId]="prestamo.id" (pagado)="alPagar(prestamo.id)" />
+                }
               </div>
 
               <div class="no-imprimir flex flex-wrap items-center justify-between gap-3">
