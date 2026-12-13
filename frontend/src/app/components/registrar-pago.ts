@@ -2,11 +2,12 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { CuotaCalculada, MedioPago, Uuid } from '../core/contrato';
 import { FechaPipe, MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
+import { TEXTO_MEDIO_PAGO } from '../core/boleta';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
 import { CobrosService } from '../services/cobros.service';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
-import { ComprobantePago, TEXTO_MEDIO_PAGO } from './comprobante-pago';
+import { ComprobantePago } from './comprobante-pago';
 
 type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
 

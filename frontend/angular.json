@@ -44,7 +44,7 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "allowedCommonJsDependencies": ["qrcode"],
+            "allowedCommonJsDependencies": ["qrcode", "canvg", "core-js", "html2canvas", "dompurify", "raf", "rgbcolor"],
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "assets": [

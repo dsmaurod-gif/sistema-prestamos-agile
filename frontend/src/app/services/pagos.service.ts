@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
-import { rpc, SUPABASE } from '../core/supabase';
-import { Comprobante, CuotaCalculada, RegistrarPagoParams, Uuid } from '../core/contrato';
+import { resultado, rpc, SUPABASE } from '../core/supabase';
+import { Comprobante, CuotaCalculada, PagoHistorial, RegistrarPagoParams, Uuid } from '../core/contrato';
 
 @Injectable({ providedIn: 'root' })
 export class PagosService {
@@ -16,8 +16,22 @@ export class PagosService {
     return rpc(this.db, 'fn_registrar_pago', params);
   }
 
+  /** fn_boleta; si la base aún no tiene sql/15_boleta.sql (PGRST202 = no existe), el comprobante simple. */
   async comprobante(pago: Uuid): Promise<Comprobante> {
-    return rpc(this.db, 'fn_comprobante', { p_pago: pago });
+    const boleta = await this.db.rpc('fn_boleta', { p_pago: pago });
+    if (boleta.error?.code === 'PGRST202') return rpc(this.db, 'fn_comprobante', { p_pago: pago });
+    return resultado<Comprobante>(boleta);
+  }
+
+  /** Pagos registrados de un préstamo, del más reciente al más antiguo. */
+  async historial(prestamo: Uuid): Promise<PagoHistorial[]> {
+    return resultado<PagoHistorial[]>(
+      await this.db
+        .from('pagos')
+        .select('id, numero, fecha, tipo, medio, monto')
+        .eq('prestamo_id', prestamo)
+        .order('numero', { ascending: false }),
+    );
   }
 }
 

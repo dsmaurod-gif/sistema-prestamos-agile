@@ -39,6 +39,8 @@ Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo
 
 > **Cobro con tarjeta (opcional):** además, el integrador ejecuta `14_cobros_tarjeta.sql` (después del 13) y vuelve a desplegar `pagar-cobro` y `estado-cobro`. No necesita secretos nuevos. El trabajador elige el medio Transferencia y «Cobrar con tarjeta (QR)»; el cliente paga en el formulario seguro de Mercado Pago. `cobro_tarjeta = NO` lo desactiva.
 
+> **Boleta de demostración:** el integrador ejecuta `15_boleta.sql` (después del 14). Cada pago muestra un comprobante con el formato de boleta de venta electrónica, para imprimir o descargar en PDF. No se envía a SUNAT ni tiene valor tributario; los datos ficticios de la empresa se cambian en la tabla `parametros`. Sin el script, la app sigue mostrando el comprobante simple.
+
 ## Desarrollo
 
 1. Copiar `.env.example` a `.env` (en la raíz) con la URL y la llave **pública** de Supabase.

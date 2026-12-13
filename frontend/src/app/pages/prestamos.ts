@@ -4,6 +4,7 @@ import { Aviso } from '../components/aviso';
 import { ContratoPrestamo } from '../components/contrato-prestamo';
 import { Icono } from '../components/icono';
 import { RegistrarPago } from '../components/registrar-pago';
+import { HistorialPagos } from '../components/historial-pagos';
 import {
   Cliente,
   Cuota,
@@ -49,7 +50,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
  */
 @Component({
   selector: 'app-pagina-prestamos',
-  imports: [Aviso, RouterLink, ContratoPrestamo, Icono, RegistrarPago],
+  imports: [Aviso, RouterLink, ContratoPrestamo, Icono, RegistrarPago, HistorialPagos],
   template: `
     <div class="space-y-5">
       <header class="flex flex-wrap items-end justify-between gap-3">
@@ -303,6 +304,8 @@ const limpiarBusquedaCliente = (valor: string): string =>
                   <app-registrar-pago [prestamoId]="prestamo.id" (pagado)="alPagar(prestamo.id)" />
                 }
               </div>
+
+              <app-historial-pagos class="no-imprimir block" [prestamo]="prestamo" />
 
               <div class="no-imprimir flex flex-wrap items-center justify-between gap-3">
                 <p class="text-xs text-slate-500">Cada cuota paga interés sobre el saldo pendiente: la TEA de 30% es anual, no un recargo sobre el monto.</p>
