@@ -2,7 +2,7 @@
 // Lo que se verifica: el monto sale de la base de datos, un pago solo se registra si Mercado Pago lo aprobó
 // por el monto exacto y para ese cobro, y no se cobra dos veces.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { estadoCobro, pagarCobro } from '../../supabase/functions/_compartido/cobros.ts';
+import { configuracionPago, estadoCobro, pagarCobro, pagarCobroTarjeta, procesarPago } from '../../supabase/functions/_compartido/cobros.ts';
 
 const TOKEN = 'a'.repeat(64);
 const COBRO_ID = '11111111-2222-3333-4444-555555555555';
@@ -156,5 +156,138 @@ describe('estadoCobro (pantalla del trabajador)', () => {
 
   it('rechaza un identificador de cobro mal formado', async () => {
     await expect(estadoCobro({ cobro: "x'; drop table cobros;--" }, deps())).rejects.toThrow(/no válido/);
+  });
+});
+
+// ---------- Cobro con tarjeta (medio TRANSFERENCIA) ----------
+const TARJETA = { token: 'abcdef0123456789abcdef0123456789', payment_method_id: 'visa', issuer_id: '310', identificacion_tipo: 'DNI', identificacion_numero: '12345678' };
+const ENTRADA_TARJETA = { token: TOKEN, tarjeta: TARJETA, email: 'cliente@correo.pe' };
+
+describe('pagarCobroTarjeta (página del cliente)', () => {
+  beforeEach(() => {
+    publico = { ...publico, medio: 'TRANSFERENCIA' };
+    trabajador = { ...trabajador, medio: 'TRANSFERENCIA' };
+  });
+
+  it('cobra el monto de la base de datos con el token de la tarjeta, sin pedir celular ni código de Yape', async () => {
+    const r = await pagarCobroTarjeta({ ...ENTRADA_TARJETA, monto: 1 }, deps());
+    expect(r.estado).toBe('APROBADO');
+    const pago = llamadas.find((l) => l.url.endsWith('/v1/payments')).cuerpo;
+    expect(pago).toMatchObject({
+      transaction_amount: 100.5,
+      installments: 1,
+      token: TARJETA.token,
+      payment_method_id: 'visa',
+      issuer_id: 310,
+      external_reference: COBRO_ID,
+      payer: { email: 'cliente@correo.pe', identification: { type: 'DNI', number: '12345678' } },
+    });
+    expect(llamadas.some((l) => l.url.includes('/platforms/pci/yape'))).toBe(false);
+    expect(rpcs.find((x) => x.funcion === 'fn_cobro_asociar_pago').args).toEqual({ p_token: TOKEN, p_secreto: SECRETO, p_mp_payment_id: '99' });
+  });
+
+  it('valida el enlace, el correo y los datos de la tarjeta antes de llamar a nadie', async () => {
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, token: 'corto' }, deps())).rejects.toThrow(/enlace de pago/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, email: 'x' }, deps())).rejects.toThrow(/correo/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, tarjeta: undefined }, deps())).rejects.toThrow(/datos de la tarjeta/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, tarjeta: { ...TARJETA, token: "x'; --" } }, deps())).rejects.toThrow(/datos de la tarjeta/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, tarjeta: { ...TARJETA, payment_method_id: 'VISA; drop' } }, deps())).rejects.toThrow(/reconoció la tarjeta/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, tarjeta: { ...TARJETA, issuer_id: 'abc' } }, deps())).rejects.toThrow(/emisor/);
+    await expect(pagarCobroTarjeta({ ...ENTRADA_TARJETA, tarjeta: { ...TARJETA, identificacion_numero: '1' } }, deps())).rejects.toThrow(/documento/);
+    expect(llamadas).toHaveLength(0);
+    expect(rpcs).toHaveLength(0);
+  });
+
+  it('un cobro de Yape no se paga con tarjeta, ni uno de tarjeta con Yape', async () => {
+    publico.medio = 'YAPE';
+    await expect(pagarCobroTarjeta(ENTRADA_TARJETA, deps())).rejects.toThrow(/se paga con Yape/);
+    publico.medio = 'TRANSFERENCIA';
+    await expect(pagarCobro(ENTRADA, deps())).rejects.toThrow(/se paga con tarjeta/);
+    expect(llamadas).toHaveLength(0);
+  });
+
+  it('un cobro vencido, cancelado o pagado no se cobra', async () => {
+    publico.estado = 'EXPIRADO';
+    await expect(pagarCobroTarjeta(ENTRADA_TARJETA, deps())).rejects.toThrow(/venció/);
+    publico.estado = 'PENDIENTE';
+    publico.mp_payment_id = '50';
+    mp.pagos['50'] = { id: 50, status: 'approved' };
+    await expect(pagarCobroTarjeta(ENTRADA_TARJETA, deps())).rejects.toThrow(/ya fue pagado/);
+    mp.pagos['50'] = { id: 50, status: 'in_process' };
+    await expect(pagarCobroTarjeta(ENTRADA_TARJETA, deps())).rejects.toThrow(/en proceso/);
+    expect(llamadas.some((l) => l.url.endsWith('/v1/payments') && l.cuerpo)).toBe(false);
+  });
+
+  it('informa el rechazo del banco en español, sin hablar de Yape', async () => {
+    mp.pago = async (r) => r({ id: 98, status: 'rejected', status_detail: 'cc_rejected_insufficient_amount' }, 201);
+    const r = await pagarCobroTarjeta(ENTRADA_TARJETA, deps());
+    expect(r.estado).toBe('RECHAZADO');
+    expect(r.mensaje).toMatch(/fondos/);
+    mp.pago = async (r2) => r2({ id: 97, status: 'rejected', status_detail: 'cc_rejected_call_for_authorize' }, 201);
+    expect((await pagarCobroTarjeta(ENTRADA_TARJETA, deps())).mensaje).not.toMatch(/Yape/);
+  });
+
+  it('si Mercado Pago rechaza la solicitud, no deja ningún pago asociado', async () => {
+    mp.pago = async (r) => r({ message: 'Invalid value for transaction_amount', error: 'bad_request' }, 400);
+    await expect(pagarCobroTarjeta(ENTRADA_TARJETA, deps())).rejects.toThrow(/Revise los datos de la tarjeta/);
+    expect(rpcs.some((x) => x.funcion === 'fn_cobro_asociar_pago')).toBe(false);
+  });
+});
+
+describe('configuracionPago y procesarPago', () => {
+  beforeEach(() => {
+    publico = { ...publico, medio: 'TRANSFERENCIA' };
+  });
+
+  it('entrega la llave pública y el monto solo para un cobro de tarjeta pendiente', async () => {
+    expect(await configuracionPago({ token: TOKEN }, deps())).toEqual({ publicKey: 'TEST-public', monto: 100.5 });
+    publico.medio = 'YAPE';
+    await expect(configuracionPago({ token: TOKEN }, deps())).rejects.toThrow(/se paga con Yape/);
+    publico.medio = 'TRANSFERENCIA';
+    publico.estado = 'CANCELADO';
+    await expect(configuracionPago({ token: TOKEN }, deps())).rejects.toThrow(/cancelado/);
+    await expect(configuracionPago({ token: 'corto' }, deps())).rejects.toThrow(/enlace de pago/);
+  });
+
+  it('procesarPago elige la ruta según el cuerpo', async () => {
+    expect(await procesarPago({ token: TOKEN, accion: 'configuracion' }, deps())).toMatchObject({ publicKey: 'TEST-public' });
+    expect(await procesarPago(ENTRADA_TARJETA, deps())).toMatchObject({ estado: 'APROBADO' });
+    publico.medio = 'YAPE';
+    expect(await procesarPago(ENTRADA, deps())).toMatchObject({ estado: 'APROBADO' });
+  });
+});
+
+describe('estadoCobro con un cobro de tarjeta', () => {
+  const tarjetaAprobada = (extra = {}) => ({
+    id: 99, status: 'approved', transaction_amount: 100.5, external_reference: COBRO_ID, payment_method_id: 'visa', payment_type_id: 'credit_card', ...extra,
+  });
+  beforeEach(() => {
+    trabajador = { ...trabajador, medio: 'TRANSFERENCIA', mp_payment_id: '99' };
+  });
+
+  it('registra el pago aprobado con tarjeta de crédito o débito, por el monto exacto', async () => {
+    for (const tipo of ['credit_card', 'debit_card']) {
+      mp.pagos['99'] = tarjetaAprobada({ payment_type_id: tipo });
+      expect(await estadoCobro({ cobro: COBRO_ID }, deps())).toEqual({ estado: 'REGISTRADO', pago_id: 'pago-1' });
+    }
+  });
+
+  it('no registra un pago de otro tipo, de otro cobro o de otro monto', async () => {
+    for (const extra of [{ payment_type_id: 'ticket' }, { payment_method_id: 'yape', payment_type_id: 'bank_transfer' }, { external_reference: 'otro' }, { transaction_amount: 100.49 }]) {
+      mp.pagos['99'] = tarjetaAprobada(extra);
+      await expect(estadoCobro({ cobro: COBRO_ID }, deps())).rejects.toThrow(/no coincide/);
+    }
+    expect(rpcs.some((x) => x.funcion === 'fn_cobro_registrar')).toBe(false);
+  });
+
+  it('un cobro de Yape no se confirma con un pago de tarjeta', async () => {
+    trabajador.medio = 'YAPE';
+    mp.pagos['99'] = tarjetaAprobada();
+    await expect(estadoCobro({ cobro: COBRO_ID }, deps())).rejects.toThrow(/no coincide/);
+  });
+
+  it('el rechazo se informa con el texto de tarjeta', async () => {
+    mp.pagos['99'] = { id: 99, status: 'rejected', status_detail: 'cc_rejected_bad_filled_security_code' };
+    expect((await estadoCobro({ cobro: COBRO_ID }, deps())).mensaje).toMatch(/datos de la tarjeta/);
   });
 });

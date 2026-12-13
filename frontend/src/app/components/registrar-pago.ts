@@ -109,19 +109,19 @@ export interface PagoRegistrado {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
         }
         @if (cobrandoQr()) {
-          <app-cobro-yape [prestamoId]="prestamoId()" [monto]="montoNumero()" (registrado)="cobroRegistrado($event)" (cerrado)="cobrandoQr.set(false)" />
+          <app-cobro-yape [prestamoId]="prestamoId()" [monto]="montoNumero()" [medio]="medioQr()" (registrado)="cobroRegistrado($event)" (cerrado)="cobrandoQr.set(false)" />
         } @else {
-          @if (medio() === 'YAPE' && qrDisponible()) {
-            <button type="button" (click)="cobrandoQr.set(true)" [disabled]="!!motivoInvalido()"
+          @if (conQr()) {
+            <button type="button" id="btn-cobrar-qr" (click)="cobrandoQr.set(true)" [disabled]="!!motivoInvalido()"
               class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
-              Cobrar con QR de Yape
+              {{ medio() === 'YAPE' ? 'Cobrar con QR de Yape' : 'Cobrar con tarjeta (QR)' }}
             </button>
           }
           @if (medio() !== 'YAPE' || !qrObligatorio()) {
             <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
               class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50"
-              [class]="medio() === 'YAPE' && qrDisponible() ? 'ml-2 !bg-white !text-slate-700 border border-slate-300 hover:!bg-slate-50' : ''">
-              {{ guardando() ? 'Registrando…' : medio() === 'YAPE' && qrDisponible() ? 'Registrar sin QR (manual)' : 'Registrar pago' }}
+              [class]="conQr() ? 'ml-2 !bg-white !text-slate-700 border border-slate-300 hover:!bg-slate-50' : ''">
+              {{ guardando() ? 'Registrando…' : conQr() ? 'Registrar sin QR (manual)' : 'Registrar pago' }}
             </button>
           }
         }
@@ -153,6 +153,13 @@ export class RegistrarPago {
   protected readonly cobrandoQr = signal(false);
   protected readonly qrDisponible = signal(false);
   protected readonly qrObligatorio = signal(false);
+  protected readonly tarjetaDisponible = signal(false);
+  /** Medio del cobro con QR: Yape, o tarjeta cuando el medio elegido es Transferencia. */
+  protected readonly medioQr = computed<'YAPE' | 'TRANSFERENCIA'>(() => (this.medio() === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'YAPE'));
+  /** Hay cobro con QR para el medio elegido: Yape (script 13) o tarjeta (script 14). */
+  protected readonly conQr = computed(() =>
+    this.medio() === 'YAPE' ? this.qrDisponible() : this.medio() === 'TRANSFERENCIA' && this.tarjetaDisponible(),
+  );
   protected readonly montoNumero = computed(() => Number(this.monto()));
 
   protected readonly pendientes = computed(() =>
@@ -199,6 +206,7 @@ export class RegistrarPago {
       .then((c) => {
         this.qrDisponible.set(c.disponible);
         this.qrObligatorio.set(c.obligatorio);
+        this.tarjetaDisponible.set(c.tarjeta);
       })
       .catch(() => undefined);
   }

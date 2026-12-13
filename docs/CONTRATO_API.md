@@ -84,6 +84,16 @@ Flujo: el trabajador crea un cobro con monto fijo → el QR lleva `/pagar/{token
 - Edge Function `pagar-cobro` (pública): `{token, celular, otp, email}` → `{estado: APROBADO|RECHAZADO|EN_PROCESO, mensaje}`. El monto sale siempre de la base de datos.
 - Edge Function `estado-cobro` (sesión del trabajador): `{cobro}` → `{estado: PENDIENTE|REGISTRADO|CANCELADO|EXPIRADO, pago_id?, intento?, mensaje?}`. Confirma con Mercado Pago (aprobado, mismo cobro, método Yape, monto exacto) antes de registrar; es idempotente.
 - Parámetro `yape_requiere_cobro`: `NO` (por defecto) permite también el Yape manual; `SI` exige el QR.
+### Cobro con tarjeta (`sql/14_cobros_tarjeta.sql`)
+Mismo flujo que Yape, con el medio **Transferencia** (el pago se registra con `fn_registrar_pago(..., 'TRANSFERENCIA')`). El trabajador elige Transferencia y pulsa «Cobrar con tarjeta (QR)»; el cliente abre `/pagar/{token}` y paga en el formulario seguro de Mercado Pago (Card Payment Brick, con los colores del sistema). Los datos de la tarjeta nunca pasan por este sistema: el navegador solo entrega un token de un solo uso. Sin cuotas (`installments: 1`) y sin 3DS por ahora.
+- `fn_crear_cobro(p_prestamo, p_monto, p_medio default 'YAPE')`: `p_medio` es `YAPE` o `TRANSFERENCIA`. El tope `yape_monto_maximo` solo aplica a Yape. `fn_cobro_publico` y `fn_cobro_obtener` devuelven además `medio`.
+- Parámetro `cobro_tarjeta`: `SI` (por defecto) habilita el cobro con tarjeta; `NO` lo desactiva.
+- Edge Function `pagar-cobro` con `{token, accion: 'configuracion'}` → `{publicKey, monto}` (la llave pública de Mercado Pago y el monto fijo, solo para un cobro de tarjeta pendiente).
+- Edge Function `pagar-cobro` con `{token, email, tarjeta: {token, payment_method_id, issuer_id?, identificacion_tipo?, identificacion_numero?}}` → `{estado, mensaje}`. El monto sale de la base de datos; un cobro de Yape no se paga con tarjeta ni al revés.
+- `estado-cobro` confirma un cobro de tarjeta si el pago está aprobado, es de ese cobro, es de tipo `credit_card` o `debit_card` y el monto es exacto.
+- Despliegue: ejecutar primero el script 14 y luego `npx supabase functions deploy pagar-cobro estado-cobro`. El frontend nuevo sigue funcionando con la base anterior, solo para Yape.
+
+
 - Secretos de las Edge Functions: `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `COBRO_SECRET`; el mismo valor de `COBRO_SECRET` va en la fila `cobro_secreto` de la tabla `secretos`.
 
 ## 3. Lectura de tablas (con `.from()`)
