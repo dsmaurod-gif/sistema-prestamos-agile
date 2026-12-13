@@ -61,7 +61,7 @@ export interface PagoRegistrado {
                   <td class="px-3 py-2">{{ c.numero }}</td>
                   <td class="px-3 py-2">{{ c.fecha_vencimiento | fecha }}</td>
                   <td class="px-3 py-2">
-                    {{ c.estado === 'VENCIDA' ? 'Vencida (' + c.dias_atraso + ' días)' : 'Pendiente' }}
+                    {{ c.estado === 'VENCIDA' ? 'Vencida (' + c.dias_atraso + (c.dias_atraso === 1 ? ' día)' : ' días)') : 'Pendiente' }}
                     @if (c.mora_congelada_hasta && c.estado === 'VENCIDA') {
                       <span class="block text-xs text-slate-500">Mora congelada hasta {{ c.mora_congelada_hasta | fecha }}</span>
                     }

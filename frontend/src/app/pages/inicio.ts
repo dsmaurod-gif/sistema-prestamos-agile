@@ -67,6 +67,7 @@ function mesDesplazado(fecha: string, delta: number): string {
 
 /** 'Diciembre de 2026' a partir de una fecha 'AAAA-MM-DD'. */
 function nombreDelMes(fecha: string): string {
+  if (!/^\d{4}-\d{2}/.test(fecha)) return '';
   const [a, m] = fecha.split('-').map(Number);
   const texto = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' }).format(new Date(a, m - 1, 1));
   return texto.charAt(0).toUpperCase() + texto.slice(1);
