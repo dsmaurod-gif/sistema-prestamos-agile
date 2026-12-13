@@ -1,10 +1,11 @@
-import { Component, DestroyRef, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { ResultadoPagoCobro } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { CobrosService } from '../services/cobros.service';
 import { Aviso } from './aviso';
 
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2';
+const ID_CONTENEDOR = 'formulario-tarjeta';
 
 /** Lo que entrega el Card Payment Brick al enviar: el token de un solo uso, nunca el número de la tarjeta. */
 interface DatosBrick {
@@ -22,7 +23,8 @@ interface SdkMercadoPago {
   bricks(): {
     create(
       nombre: 'cardPayment',
-      contenedor: string | HTMLElement,
+      /** El SDK busca el contenedor por su id: un elemento HTML no sirve (falla con «startsWith»). */
+      idContenedor: string,
       ajustes: {
         initialization: { amount: number };
         locale?: string;
@@ -77,7 +79,7 @@ function cargarSdk(): Promise<void> {
       @if (cargando()) {
         <p class="text-sm text-slate-500">Cargando el formulario de pago seguro…</p>
       }
-      <div #contenedor id="formulario-tarjeta" class="min-h-24"></div>
+      <div [id]="ID_CONTENEDOR" class="min-h-24"></div>
       <p class="text-center text-xs text-slate-500">
         Pago seguro con Mercado Pago. Los datos de su tarjeta no se guardan en este sistema.
       </p>
@@ -87,7 +89,7 @@ function cargarSdk(): Promise<void> {
 export class FormularioTarjeta implements OnInit {
   private readonly cobros = inject(CobrosService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly contenedor = viewChild.required<ElementRef<HTMLElement>>('contenedor');
+  protected readonly ID_CONTENEDOR = ID_CONTENEDOR;
 
   readonly token = input.required<string>();
   readonly resultado = output<ResultadoPagoCobro>();
@@ -112,7 +114,7 @@ export class FormularioTarjeta implements OnInit {
       if (!this.activo) return;
       if (!window.MercadoPago) throw new Error('No se pudo cargar el formulario de pago. Intente de nuevo.');
       const mp = new window.MercadoPago(config.publicKey, { locale: 'es-PE' });
-      const brick = await mp.bricks().create('cardPayment', this.contenedor().nativeElement, {
+      const brick = await mp.bricks().create('cardPayment', ID_CONTENEDOR, {
         initialization: { amount: config.monto },
         locale: 'es-PE',
         customization: {
