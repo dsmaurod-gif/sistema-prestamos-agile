@@ -28,3 +28,14 @@ Cuando('registro el pago', async ({ page }) => {
 Entonces('el botón {string} está deshabilitado', async ({ page }, texto) => {
   await expect(page.getByRole('button', { name: texto })).toBeDisabled();
 });
+
+Entonces('veo la ventana de confirmación del pago con el medio {string}', async ({ page }, medio) => {
+  const ventana = page.getByRole('alertdialog');
+  await expect(ventana.getByRole('heading', { name: 'Pago registrado' })).toBeVisible();
+  await expect(ventana).toContainText(`Medio de pago: ${medio}`);
+});
+
+Cuando('acepto la confirmación del pago', async ({ page }) => {
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+});
