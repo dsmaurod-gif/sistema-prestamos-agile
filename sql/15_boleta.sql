@@ -2,20 +2,30 @@
 -- 15_boleta.sql  ·  Comprobante con el formato de boleta de venta electrónica (SUNAT), solo como diseño
 -- Se ejecuta en Supabase (SQL Editor) después de 14_cobros_tarjeta.sql. Es re-ejecutable.
 --
--- DEMOSTRACIÓN: no se firma ni se envía a SUNAT, así que no tiene valor tributario. Los datos de la empresa
--- son ficticios y se cambian en la tabla `parametros`.
+-- DEMOSTRACIÓN: no se firma ni se envía a SUNAT, así que no tiene valor tributario. La empresa y su RUC
+-- son ficticios; sus datos se cambian en la tabla `parametros`.
 -- Reparto del pago: el interés se toma con el IGV ya incluido (el cliente no paga más), la mora es inafecta y
 -- el capital es la devolución del préstamo (no es una venta: va aparte, como dato informativo).
 -- =====================================================================
 
 insert into parametros (clave, valor, nota) values
-  ('empresa_razon_social',     'PRÉSTAMOS DEMO S.A.C.',      'Razón social que sale en la boleta (ficticia)'),
-  ('empresa_nombre_comercial', 'Préstamos Demo',             'Nombre comercial que sale en la boleta'),
-  ('empresa_ruc',              '20XXXXXXXXX',                'RUC que sale en la boleta (ficticio)'),
-  ('empresa_direccion',        'Av. Ejemplo 123, Trujillo',  'Dirección que sale en la boleta (ficticia)'),
-  ('boleta_serie',             'B001',                       'Serie de la boleta: 4 caracteres, empieza con B'),
-  ('igv_tasa',                 '0.18',                       'IGV incluido en el interés')
+  ('empresa_razon_social',     'PRÉSTAMOS CASTILLO S.A.C.', 'Razón social que sale en la boleta'),
+  ('empresa_nombre_comercial', 'Préstamos Castillo',        'Nombre comercial que sale en la boleta'),
+  ('empresa_ruc',              '20601847390',               'RUC que sale en la boleta (ficticio: dígito verificador inválido)'),
+  ('empresa_direccion',        'Av. América Sur 3145, Urb. Monserrate, Trujillo', 'Dirección que sale en la boleta'),
+  ('boleta_serie',             'B001',                      'Serie de la boleta: 4 caracteres, empieza con B'),
+  ('igv_tasa',                 '0.18',                      'IGV incluido en el interés')
 on conflict (clave) do nothing;
+
+-- Si una versión anterior de este script dejó los datos de ejemplo, se reemplazan (no pisa otros cambios).
+update parametros p set valor = v.nuevo
+  from (values
+    ('empresa_razon_social',     'PRÉSTAMOS DEMO S.A.C.',     'PRÉSTAMOS CASTILLO S.A.C.'),
+    ('empresa_nombre_comercial', 'Préstamos Demo',            'Préstamos Castillo'),
+    ('empresa_ruc',              '20XXXXXXXXX',               '20601847390'),
+    ('empresa_direccion',        'Av. Ejemplo 123, Trujillo', 'Av. América Sur 3145, Urb. Monserrate, Trujillo')
+  ) as v(clave, anterior, nuevo)
+ where p.clave = v.clave and p.valor = v.anterior;
 
 -- ---------- Boleta de un pago (trabajador) ----------
 -- Los datos de fn_comprobante más el bloque `boleta`. El número de la boleta es pagos.numero.

@@ -31,7 +31,7 @@ describe('boleta de un pago', () => {
   it('trae los datos del emisor, la serie y el número del pago', async () => {
     const id = await pagar(db, prestamo, 100);
     const c = await boleta(id);
-    expect(c.boleta).toMatchObject({ serie: 'B001', ruc: '20XXXXXXXXX', razon_social: 'PRÉSTAMOS DEMO S.A.C.', igv_porcentaje: 18 });
+    expect(c.boleta).toMatchObject({ serie: 'B001', ruc: '20601847390', razon_social: 'PRÉSTAMOS CASTILLO S.A.C.', igv_porcentaje: 18 });
     expect(c.numero).toBe(Number(await valor(db, `select numero from pagos where id = $1`, [id])));
   });
 
