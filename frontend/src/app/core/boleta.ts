@@ -102,6 +102,7 @@ export function documentoBoleta(c: Comprobante): DocumentoBoleta {
       { etiqueta: 'Cuota(s)', valor: cuotas },
       { etiqueta: 'Operación', valor: TEXTO_TIPO_PAGO[c.tipo] },
       { etiqueta: 'Medio de pago', valor: TEXTO_MEDIO_PAGO[c.medio] },
+      ...(c.referencia ? [{ etiqueta: 'Voucher', valor: `Operación N.° ${c.referencia} del ${formatearFecha(c.fecha)}` }] : []),
       { etiqueta: 'Sede', valor: c.sede },
       { etiqueta: 'Atendido por', valor: c.trabajador },
     ],

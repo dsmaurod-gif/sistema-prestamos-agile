@@ -73,6 +73,10 @@ export interface RegistrarPagoParams {
   p_prestamo: Uuid;
   p_monto: number;
   p_medio: MedioPago;
+  /** Fecha del voucher (Yape o transferencia hechos antes de registrar el pago); sql/16_pago_con_voucher.sql. */
+  p_fecha_operacion?: FechaISO | null;
+  /** N.° de operación del voucher. */
+  p_referencia?: string | null;
 }
 
 /** Cuota con su mora y lo que falta pagar, calculados a la fecha del sistema (fn_cuotas_prestamo). */
@@ -110,6 +114,8 @@ export interface Comprobante {
   saldo_pendiente: number;
   cancelado: boolean;
   cuotas: { numero: number; capital: number; interes: number; mora: number }[];
+  /** N.° de operación del voucher; solo en pagos registrados con la fecha de su voucher. */
+  referencia?: string | null;
   /** Solo lo trae fn_boleta (sql/15_boleta.sql): emisor y reparto tributario del pago. */
   boleta?: DatosBoleta;
 }

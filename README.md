@@ -41,6 +41,10 @@ Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo
 
 > **Boleta de demostración:** el integrador ejecuta `15_boleta.sql` (después del 14). Cada pago muestra un comprobante con el formato de boleta de venta electrónica, para imprimir o descargar en PDF. No se envía a SUNAT ni tiene valor tributario; los datos ficticios de la empresa se cambian en la tabla `parametros`. Sin el script, la app sigue mostrando el comprobante simple.
 
+> **Pago con voucher:** el integrador ejecuta `16_pago_con_voucher.sql` (después del 15). Si el cliente pagó antes por Yape o transferencia (por ejemplo, la cuota vencía un domingo), el trabajador registra el pago con la fecha y el N.° de operación del voucher (máximo 7 días atrás, sin repetir operación). La mora se calcula solo hasta esa fecha y la boleta muestra el voucher.
+
+> **Datos para la presentación:** `17_seed_presentacion.sql` agrega clientes y préstamos ficticios (DNI 8000xxxx) en las 5 sedes, pensados para la fecha simulada 14/12/2026. Se puede volver a ejecutar sin duplicar.
+
 ## Desarrollo
 
 1. Copiar `.env.example` a `.env` (en la raíz) con la URL y la llave **pública** de Supabase.
