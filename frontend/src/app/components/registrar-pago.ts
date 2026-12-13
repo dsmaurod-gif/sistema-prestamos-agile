@@ -8,6 +8,7 @@ import { CobrosService } from '../services/cobros.service';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
 import { ComprobantePago } from './comprobante-pago';
+import { ConfirmacionPago } from './confirmacion-pago';
 
 type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
 
@@ -23,7 +24,7 @@ export interface PagoRegistrado {
  */
 @Component({
   selector: 'app-registrar-pago',
-  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape],
+  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago],
   template: `
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
@@ -34,7 +35,7 @@ export interface PagoRegistrado {
       } @else {
         @if (pagoId(); as id) {
           <app-aviso tipo="info" mensaje="Pago registrado." />
-          <app-comprobante-pago [pagoId]="id" />
+          <div id="comprobante-registrado"><app-comprobante-pago [pagoId]="id" /></div>
         }
         @if (totalPendiente() === 0) {
           <p class="text-sm text-slate-600">El préstamo no tiene deuda pendiente.</p>
@@ -129,6 +130,9 @@ export interface PagoRegistrado {
           }
         }
       }
+      @if (confirmacion(); as c) {
+        <app-confirmacion-pago [monto]="c.monto" [medio]="c.medio" (cerrar)="confirmacion.set(null)" (verComprobante)="verComprobante()" />
+      }
     </section>
   `,
 })
@@ -152,6 +156,8 @@ export class RegistrarPago {
   protected readonly pagoId = signal<Uuid | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly cobrandoQr = signal(false);
+  /** Ventana de confirmación del último pago registrado (el mismo aviso para todos los medios). */
+  protected readonly confirmacion = signal<{ monto: number; medio: MedioPago } | null>(null);
   protected readonly qrDisponible = signal(false);
   protected readonly qrObligatorio = signal(false);
   protected readonly tarjetaDisponible = signal(false);
@@ -213,6 +219,8 @@ export class RegistrarPago {
   }
 
   protected async cobroRegistrado(pagoId: Uuid): Promise<void> {
+    const medio = this.medio();
+    if (medio) this.confirmacion.set({ monto: this.montoNumero(), medio });
     this.cobrandoQr.set(false);
     this.pagoId.set(pagoId);
     try {
@@ -246,6 +254,7 @@ export class RegistrarPago {
         p_monto: Number(this.monto()),
         p_medio: medio,
       });
+      this.confirmacion.set({ monto: Number(this.monto()), medio });
       this.pagoId.set(pagoId);
       this.cuotas.set(await this.pagos.cuotas(this.prestamoId()));
       this.pagado.emit({ prestamoId: this.prestamoId(), pagoId });
@@ -256,7 +265,13 @@ export class RegistrarPago {
     }
   }
 
+  protected verComprobante(): void {
+    this.confirmacion.set(null);
+    document.getElementById('comprobante-registrado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   protected nuevoPago(): void {
+    this.confirmacion.set(null);
     this.cobrandoQr.set(false);
     this.pagoId.set(null);
     this.modalidad.set('EXIGIBLE');
