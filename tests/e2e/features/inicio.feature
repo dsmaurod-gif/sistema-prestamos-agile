@@ -30,7 +30,7 @@ Característica: Pantalla principal con la cartera de la sede
     Y elijo la operación "Pago total de lo exigible"
     Y elijo el medio de pago "Efectivo"
     Y registro el pago
-    Entonces veo el texto "Comprobante de pago"
+    Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y la tabla ya no muestra "DNI 70000001"
     Cuando elijo en el inicio el estado "Pagados"
     Entonces en la tabla veo "DNI 70000001" con el estado "Pagado"
@@ -42,7 +42,7 @@ Característica: Pantalla principal con la cartera de la sede
     Y ingreso el monto "10"
     Y elijo el medio de pago "Transferencia"
     Y registro el pago
-    Entonces veo el texto "Comprobante de pago"
+    Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y en la tabla veo "DNI 70000006" con el color "Moroso: tiene cuotas vencidas"
 
   Escenario: El asesor ve todas las sedes por defecto y puede filtrar por una

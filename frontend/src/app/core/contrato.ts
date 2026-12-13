@@ -110,6 +110,31 @@ export interface Comprobante {
   saldo_pendiente: number;
   cancelado: boolean;
   cuotas: { numero: number; capital: number; interes: number; mora: number }[];
+  /** Solo lo trae fn_boleta (sql/15_boleta.sql): emisor y reparto tributario del pago. */
+  boleta?: DatosBoleta;
+}
+
+export interface DatosBoleta {
+  razon_social: string;
+  nombre_comercial: string;
+  ruc: string;
+  direccion: string;
+  serie: string;
+  igv_porcentaje: number;
+  op_gravada: number;
+  igv: number;
+  op_inafecta: number;
+  importe_total: number;
+}
+
+/** Fila del historial de pagos de un préstamo (tabla pagos). */
+export interface PagoHistorial {
+  id: Uuid;
+  numero: number;
+  fecha: FechaISO;
+  tipo: TipoPago;
+  medio: MedioPago;
+  monto: number;
 }
 
 export type ColorCartera = 'ROJO' | 'AMARILLO' | 'VERDE' | 'NEUTRO';
@@ -247,6 +272,9 @@ export interface FuncionesRpc {
   /** Registra el pago (prelación: deuda más antigua primero) y devuelve el id del pago. */
   fn_registrar_pago: { params: RegistrarPagoParams; respuesta: Uuid };
   fn_comprobante: { params: { p_pago: Uuid }; respuesta: Comprobante };
+  /** Boleta de demostración (sql/15_boleta.sql). La segunda la ve sin sesión quien pagó con QR. */
+  fn_boleta: { params: { p_pago: Uuid }; respuesta: Comprobante };
+  fn_cobro_boleta: { params: { p_token: string }; respuesta: Comprobante | null };
   fn_cartera_inicio: { params: CarteraParams; respuesta: FilaCartera[] };
   fn_buscar_prestamos: { params: BuscarPrestamosParams; respuesta: PrestamoHistorial[] };
   /** Crea un cobro con QR de Yape o de tarjeta (monto fijado por el servidor, vigencia de 15 minutos). */

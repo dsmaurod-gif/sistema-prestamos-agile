@@ -2,7 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { Icono } from '../components/icono';
-import { PagoRegistrado, RegistrarPago } from '../components/registrar-pago';
+import { RegistrarPago } from '../components/registrar-pago';
 import {
   ColorCartera,
   EstadoCartera,
@@ -113,7 +113,7 @@ function nombreDelMes(fecha: string): string {
           <div class="flex justify-end">
             <button type="button" (click)="cobrando.set(null)" class="text-sm font-semibold text-vino-700 hover:text-vino-900">Cerrar cobro</button>
           </div>
-          <app-registrar-pago [prestamoId]="id" (pagado)="alPagar($event)" />
+          <app-registrar-pago [prestamoId]="id" (pagado)="alPagar()" />
         </div>
       }
 
@@ -349,7 +349,7 @@ export class Inicio implements OnInit {
   }
 
   /** Tras un pago se recarga: si el préstamo ya no está al día de este mes ni es moroso, sale de la lista. */
-  protected async alPagar(_pago: PagoRegistrado): Promise<void> {
+  protected async alPagar(): Promise<void> {
     await Promise.all([this.cargarCartera(), this.cargarPrestamos()]);
   }
 

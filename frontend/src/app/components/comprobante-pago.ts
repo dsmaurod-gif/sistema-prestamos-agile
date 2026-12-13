@@ -1,57 +1,43 @@
-import { Component, computed, effect, inject, input, signal, ViewEncapsulation } from '@angular/core';
-import { Comprobante, MedioPago, TipoPago, Uuid } from '../core/contrato';
-import { FechaPipe, MontoPipe } from '../core/formato';
+import { Component, computed, effect, ElementRef, inject, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import QRCode from 'qrcode';
+import { AVISO_DEMO, documentoBoleta } from '../core/boleta';
+import { descargarBoletaPdf } from '../core/boleta-pdf';
+import { Comprobante, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PagosService } from '../services/pagos.service';
 import { Aviso } from './aviso';
 
-export const TEXTO_TIPO_PAGO: Record<TipoPago, string> = {
-  PAGO_TOTAL: 'Pago total',
-  AMORTIZACION: 'Amortización',
-};
-export const TEXTO_MEDIO_PAGO: Record<MedioPago, string> = {
-  EFECTIVO: 'Efectivo',
-  YAPE: 'Yape',
-  TRANSFERENCIA: 'Transferencia',
-};
-
-const fechaHora = new Intl.DateTimeFormat('es-PE', {
-  timeZone: 'America/Lima',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
 /**
- * Requisito 4.2: comprobante de pago listo para imprimir (como el contrato).
- *   <app-comprobante-pago [pagoId]="id" />
+ * Requisito 4.2: comprobante con formato de boleta de venta electrónica (demostración), para imprimir o descargar.
+ *   <app-comprobante-pago [pagoId]="id" />   el trabajador, con sesión
+ *   <app-comprobante-pago [datos]="c" />     el cliente que pagó con QR
  */
 @Component({
   selector: 'app-comprobante-pago',
-  imports: [Aviso, MontoPipe, FechaPipe],
+  imports: [Aviso],
   // Sin encapsulación: las reglas @media print deben alcanzar al body de la página
   encapsulation: ViewEncapsulation.None,
   styles: `
+    .boleta-copia {
+      display: none;
+    }
+    @page boleta {
+      size: A5;
+      margin: 10mm;
+    }
     @media print {
-      @page {
-        size: A5;
-        margin: 10mm;
+      body.imprimiendo-boleta > :not(.boleta-copia) {
+        display: none !important;
       }
-      body[data-imprimir='comprobante'] * {
-        visibility: hidden;
-      }
-      body[data-imprimir='comprobante'] .comprobante-impresion,
-      body[data-imprimir='comprobante'] .comprobante-impresion * {
-        visibility: visible;
-      }
-      body[data-imprimir='comprobante'] .comprobante-impresion {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
+      body.imprimiendo-boleta > .boleta-copia {
+        display: block;
+        page: boleta;
         border: none !important;
       }
-      body[data-imprimir='comprobante'] .contrato-impresion,
+      body.imprimiendo-boleta > .boleta-copia,
+      body.imprimiendo-boleta > .boleta-copia * {
+        visibility: visible !important;
+      }
       body[data-imprimir='contrato'] .comprobante-impresion {
         display: none !important;
       }
@@ -59,48 +45,94 @@ const fechaHora = new Intl.DateTimeFormat('es-PE', {
   `,
   template: `
     <app-aviso [mensaje]="error()" />
-    @if (comprobante(); as c) {
-      <article class="comprobante-impresion rounded-md border border-slate-300 bg-white p-6 text-sm text-slate-900">
-        <header class="border-b border-slate-300 pb-3 text-center">
-          <h2 class="text-lg font-bold uppercase">Comprobante de pago</h2>
-          <p class="mt-1 font-mono text-xs">N.° {{ numero() }}</p>
-        </header>
-        <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-1">
-          <dt class="text-slate-600">Fecha y hora</dt>
-          <dd>{{ c.fecha | fecha }} {{ hora() }}</dd>
-          <dt class="text-slate-600">Sede</dt>
-          <dd>{{ c.sede }}</dd>
-          <dt class="text-slate-600">Atendido por</dt>
-          <dd>{{ c.trabajador }}</dd>
-          <dt class="text-slate-600">Cliente</dt>
-          <dd class="font-semibold">{{ c.cliente.nombres }} {{ c.cliente.apellidos }}</dd>
-          <dt class="text-slate-600">DNI</dt>
-          <dd>{{ c.cliente.dni }}</dd>
-          <dt class="text-slate-600">Préstamo</dt>
-          <dd>N.° {{ referencia() }} · {{ c.prestamo.monto | monto }} del {{ c.prestamo.fecha_desembolso | fecha }}</dd>
-          <dt class="text-slate-600">Cuota(s)</dt>
-          <dd>{{ cuotas() }}</dd>
-          <dt class="text-slate-600">Operación</dt>
-          <dd>{{ tipo() }}</dd>
-          <dt class="text-slate-600">Medio de pago</dt>
-          <dd>{{ medio() }}</dd>
+    @if (documento(); as d) {
+      <article #hoja class="comprobante-impresion space-y-3 rounded-md border border-slate-300 bg-white p-4 text-xs text-slate-900">
+        @if (d.emisor; as e) {
+          <header class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-300 pb-3">
+            <div>
+              <p class="text-sm font-bold">{{ e.razonSocial }}</p>
+              <p>{{ e.nombreComercial }}</p>
+              <p class="text-slate-600">{{ e.direccion }}</p>
+            </div>
+            <div class="rounded border-2 border-slate-800 px-3 py-2 text-center font-bold">
+              <p>RUC {{ e.ruc }}</p>
+              <h2>{{ d.titulo }}</h2>
+              <p class="font-mono">{{ d.numero }}</p>
+            </div>
+          </header>
+        } @else {
+          <header class="border-b border-slate-300 pb-3 text-center">
+            <h2 class="text-base font-bold">{{ d.titulo }}</h2>
+            <p class="font-mono">{{ d.numero }}</p>
+          </header>
+        }
+
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+          @for (f of d.datos; track f.etiqueta) {
+            <dt class="text-slate-600">{{ f.etiqueta }}</dt>
+            <dd>{{ f.valor }}</dd>
+          }
         </dl>
-        <table class="mt-4 w-full border-t border-slate-300 text-sm">
-          <tbody>
-            <tr><td class="py-1 text-slate-600">Capital</td><td class="py-1 text-right">{{ c.capital | monto }}</td></tr>
-            <tr><td class="py-1 text-slate-600">Interés</td><td class="py-1 text-right">{{ c.interes | monto }}</td></tr>
-            <tr><td class="py-1 text-slate-600">Mora</td><td class="py-1 text-right">{{ c.mora | monto }}</td></tr>
-            <tr class="border-t border-slate-400 font-semibold"><td class="py-1">Total recibido</td><td class="py-1 text-right">{{ c.monto | monto }}</td></tr>
-            <tr class="font-semibold">
-              <td class="py-1">Saldo pendiente</td>
-              <td class="py-1 text-right">{{ c.cancelado ? 'Préstamo cancelado' : (c.saldo_pendiente | monto) }}</td>
-            </tr>
-          </tbody>
-        </table>
+
+        @if (d.items.length > 0) {
+          <table class="w-full border-y border-slate-300">
+            <thead>
+              <tr class="border-b border-slate-300 text-left">
+                <th class="py-1 pr-2">Cant.</th>
+                <th class="py-1 pr-2">Descripción</th>
+                <th class="py-1 pr-2 text-right">P. unit.</th>
+                <th class="py-1 pr-2 text-right">Valor venta</th>
+                <th class="py-1 text-right">IGV</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of d.items; track i.descripcion) {
+                <tr class="align-top">
+                  <td class="py-1 pr-2">1</td>
+                  <td class="py-1 pr-2">{{ i.descripcion }}</td>
+                  <td class="py-1 pr-2 text-right">{{ i.precio }}</td>
+                  <td class="py-1 pr-2 text-right">{{ i.valorVenta }}</td>
+                  <td class="py-1 text-right">{{ i.igv }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        <dl class="ml-auto grid w-full max-w-64 grid-cols-[1fr_auto] gap-x-4 gap-y-0.5">
+          @for (f of d.totales; track f.etiqueta) {
+            <dt [class.font-bold]="f.destacado">{{ f.etiqueta }}</dt>
+            <dd class="text-right" [class.font-bold]="f.destacado">{{ f.valor }}</dd>
+          }
+        </dl>
+        @if (d.enLetras) {
+          <p class="font-semibold">{{ d.enLetras }}</p>
+        }
+
+        <dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t border-slate-300 pt-2">
+          @for (f of d.informativos; track f.etiqueta) {
+            <dt [class.font-bold]="f.destacado">{{ f.etiqueta }}</dt>
+            <dd class="text-right" [class.font-bold]="f.destacado">{{ f.valor }}</dd>
+          }
+        </dl>
+
+        @if (d.leyenda) {
+          <footer class="flex flex-col items-center gap-1 text-center">
+            @if (qr(); as imagen) {
+              <img [src]="imagen" alt="Código QR de la boleta" class="h-28 w-28" />
+            }
+            <p>{{ d.leyenda }}</p>
+            <p class="font-bold">{{ avisoDemo }}</p>
+          </footer>
+        }
       </article>
-      <div class="mt-3 flex justify-end">
-        <button type="button" (click)="imprimir()" class="rounded-xl bg-vino-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-vino-800">
-          Imprimir comprobante
+      <div class="no-imprimir mt-3 flex flex-wrap justify-end gap-2">
+        <button type="button" (click)="descargar()" [disabled]="descargando()"
+          class="rounded-xl bg-vino-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-vino-800 disabled:opacity-50">
+          {{ descargando() ? 'Generando…' : 'Descargar PDF' }}
+        </button>
+        <button type="button" (click)="imprimir()" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          Imprimir
         </button>
       </div>
     }
@@ -108,44 +140,75 @@ const fechaHora = new Intl.DateTimeFormat('es-PE', {
 })
 export class ComprobantePago {
   private readonly pagos = inject(PagosService);
+  private readonly hoja = viewChild<ElementRef<HTMLElement>>('hoja');
 
-  readonly pagoId = input.required<Uuid>();
+  readonly pagoId = input<Uuid | null>(null);
+  readonly datos = input<Comprobante | null>(null);
 
-  protected readonly comprobante = signal<Comprobante | null>(null);
+  private readonly cargado = signal<Comprobante | null>(null);
+  protected readonly documento = computed(() => {
+    const c = this.datos() ?? this.cargado();
+    return c ? documentoBoleta(c) : null;
+  });
+  protected readonly qr = signal<string | null>(null);
+  protected readonly descargando = signal(false);
   protected readonly error = signal<string | null>(null);
-
-  protected readonly numero = computed(() => String(this.comprobante()?.numero ?? '').padStart(8, '0'));
-  protected readonly referencia = computed(() => (this.comprobante()?.prestamo.id ?? '').slice(0, 8).toUpperCase());
-  protected readonly hora = computed(() => {
-    const c = this.comprobante();
-    return c ? fechaHora.format(new Date(c.registrado_en)) : '';
-  });
-  protected readonly cuotas = computed(() => (this.comprobante()?.cuotas ?? []).map((c) => c.numero).join(', '));
-  protected readonly tipo = computed(() => {
-    const c = this.comprobante();
-    return c ? TEXTO_TIPO_PAGO[c.tipo] : '';
-  });
-  protected readonly medio = computed(() => {
-    const c = this.comprobante();
-    return c ? TEXTO_MEDIO_PAGO[c.medio] : '';
-  });
+  protected readonly avisoDemo = AVISO_DEMO;
 
   constructor() {
-    effect(() => void this.cargar(this.pagoId()));
+    effect(() => {
+      const id = this.pagoId();
+      if (id) void this.cargar(id);
+    });
+    effect(() => void this.dibujarQr(this.documento()?.qr ?? null));
   }
 
+  protected async descargar(): Promise<void> {
+    const d = this.documento();
+    if (!d || this.descargando()) return;
+    this.descargando.set(true);
+    this.error.set(null);
+    try {
+      await descargarBoletaPdf(d, this.qr());
+    } catch {
+      this.error.set('No se pudo generar el PDF. Intente de nuevo.');
+    } finally {
+      this.descargando.set(false);
+    }
+  }
+
+  /**
+   * Imprime una copia puesta directamente en <body>: así las ventanas y bloques que contienen la boleta
+   * (o el contrato abierto a la vez) no la recortan ni la dejan en blanco.
+   */
   protected imprimir(): void {
-    document.body.dataset['imprimir'] = 'comprobante';
+    const hoja = this.hoja()?.nativeElement;
+    if (!hoja) return;
+    const copia = hoja.cloneNode(true) as HTMLElement;
+    copia.classList.replace('comprobante-impresion', 'boleta-copia');
+    document.body.append(copia);
+    document.body.classList.add('imprimiendo-boleta');
+    window.addEventListener(
+      'afterprint',
+      () => {
+        copia.remove();
+        document.body.classList.remove('imprimiendo-boleta');
+      },
+      { once: true },
+    );
     window.print();
-    delete document.body.dataset['imprimir'];
   }
 
   private async cargar(id: Uuid): Promise<void> {
     this.error.set(null);
     try {
-      this.comprobante.set(await this.pagos.comprobante(id));
+      this.cargado.set(await this.pagos.comprobante(id));
     } catch (e) {
       this.error.set(mensajeDeError(e));
     }
+  }
+
+  private async dibujarQr(texto: string | null): Promise<void> {
+    this.qr.set(texto ? await QRCode.toDataURL(texto, { width: 240, margin: 1 }) : null);
   }
 }

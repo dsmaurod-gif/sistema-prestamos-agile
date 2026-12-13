@@ -84,6 +84,12 @@ Flujo: el trabajador crea un cobro con monto fijo → el QR lleva `/pagar/{token
 - Edge Function `pagar-cobro` (pública): `{token, celular, otp, email}` → `{estado: APROBADO|RECHAZADO|EN_PROCESO, mensaje}`. El monto sale siempre de la base de datos.
 - Edge Function `estado-cobro` (sesión del trabajador): `{cobro}` → `{estado: PENDIENTE|REGISTRADO|CANCELADO|EXPIRADO, pago_id?, intento?, mensaje?}`. Confirma con Mercado Pago (aprobado, mismo cobro, método Yape, monto exacto) antes de registrar; es idempotente.
 - Parámetro `yape_requiere_cobro`: `NO` (por defecto) permite también el Yape manual; `SI` exige el QR.
+### Boleta de demostración (`sql/15_boleta.sql`)
+- `fn_boleta(p_pago)` → lo de `fn_comprobante` más `boleta {razon_social, nombre_comercial, ruc, direccion, serie, igv_porcentaje, op_gravada, igv, op_inafecta, importe_total}`. El interés lleva el IGV incluido, la mora es inafecta y el capital no forma parte del importe total.
+- `fn_cobro_boleta(p_token)` → la misma boleta para quien pagó con QR (sin sesión), solo con el cobro `REGISTRADO` y durante 24 horas; si no, `null`.
+- Parámetros: `empresa_razon_social`, `empresa_nombre_comercial`, `empresa_ruc`, `empresa_direccion`, `boleta_serie`, `igv_tasa`.
+- Es solo el diseño: no se firma ni se envía a SUNAT.
+
 ### Cobro con tarjeta (`sql/14_cobros_tarjeta.sql`)
 Mismo flujo que Yape, con el medio **Transferencia** (el pago se registra con `fn_registrar_pago(..., 'TRANSFERENCIA')`). El trabajador elige Transferencia y pulsa «Cobrar con tarjeta (QR)»; el cliente abre `/pagar/{token}` y paga en el formulario seguro de Mercado Pago (Card Payment Brick, con los colores del sistema). Los datos de la tarjeta nunca pasan por este sistema: el navegador solo entrega un token de un solo uso. Sin cuotas (`installments: 1`) y sin 3DS por ahora.
 - `fn_crear_cobro(p_prestamo, p_monto, p_medio default 'YAPE')`: `p_medio` es `YAPE` o `TRANSFERENCIA`. El tope `yape_monto_maximo` solo aplica a Yape. `fn_cobro_publico` y `fn_cobro_obtener` devuelven además `medio`.

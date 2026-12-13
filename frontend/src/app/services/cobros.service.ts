@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { funcion, resultado, rpc, SUPABASE } from '../core/supabase';
 import {
   CobroCreado,
+  Comprobante,
   CobroPublico,
   EstadoCobro,
   ConfiguracionPagoTarjeta,
@@ -64,6 +65,11 @@ export class CobrosService {
   /** Edge Function pagar-cobro: el cliente paga con su celular y el código de la app Yape. */
   async pagar(datos: PagarCobroParams): Promise<ResultadoPagoCobro> {
     return funcion<ResultadoPagoCobro>(this.db, 'pagar-cobro', datos);
+  }
+
+  /** fn_cobro_boleta: la boleta del cliente; null mientras el pago no esté registrado. */
+  async boleta(token: string): Promise<Comprobante | null> {
+    return rpc(this.db, 'fn_cobro_boleta', { p_token: token });
   }
 
   /** Edge Function pagar-cobro (accion: configuracion): la llave pública y el monto para armar el formulario de tarjeta. */
