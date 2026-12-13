@@ -38,8 +38,8 @@ import { AuthService } from '../services/auth.service';
         <div class="flex items-center gap-3">
           <app-logo class="h-9 w-10 text-vino-800" />
           <div class="leading-tight">
-            <p class="text-xl font-bold text-vino-900">Sistema de Gestión</p>
-            <p class="text-xl font-bold text-vino-900">de Préstamos</p>
+            <p class="text-xl font-bold text-vino-900">Préstamos</p>
+            <p class="text-xl font-bold text-vino-900">Castillo</p>
           </div>
         </div>
         <div class="mt-3 h-0.5 w-12 rounded bg-vino-700"></div>

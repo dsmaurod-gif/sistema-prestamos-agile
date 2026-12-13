@@ -88,8 +88,8 @@ function menuColapsadoGuardado(): boolean {
       <div class="flex h-16 items-center gap-3 border-b border-white/10 px-4">
         <app-logo class="h-8 w-9 text-white" />
         <div class="min-w-0 leading-tight" [class]="colapsado() ? 'lg:hidden' : ''">
-          <p class="truncate text-sm font-semibold text-white">Sistema de</p>
-          <p class="truncate text-sm font-semibold text-white">Gestión de Préstamos</p>
+          <p class="truncate text-sm font-semibold text-white">Préstamos</p>
+          <p class="truncate text-sm font-semibold text-white">Castillo</p>
         </div>
       </div>
 
