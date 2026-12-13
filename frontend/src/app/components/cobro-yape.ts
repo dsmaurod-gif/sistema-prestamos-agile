@@ -1,6 +1,6 @@
 import { Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import QRCode from 'qrcode';
-import { CobroCreado, Uuid } from '../core/contrato';
+import { CobroCreado, MedioCobro, Uuid } from '../core/contrato';
 import { MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { CobrosService } from '../services/cobros.service';
@@ -9,25 +9,29 @@ import { Aviso } from './aviso';
 const INTERVALO_MS = 3000;
 
 /**
- * Cobro con QR de Yape: crea el cobro con el monto fijo, muestra el QR y consulta su estado.
+ * Cobro con QR (Yape o tarjeta): crea el cobro con el monto fijo, muestra el QR y consulta su estado.
  * Cuando el cliente paga, la Edge Function registra el pago y este componente emite `registrado`.
- *   <app-cobro-yape [prestamoId]="id" [monto]="150" (registrado)="..." (cerrado)="..." />
+ *   <app-cobro-yape [prestamoId]="id" [monto]="150" medio="TRANSFERENCIA" (registrado)="..." (cerrado)="..." />
  */
 @Component({
   selector: 'app-cobro-yape',
   imports: [Aviso, MontoPipe],
   template: `
-    <section class="space-y-3 rounded-xl border border-vino-200 bg-vino-50/40 p-4" aria-label="Cobro con QR de Yape">
+    <section class="space-y-3 rounded-xl border border-vino-200 bg-vino-50/40 p-4" [attr.aria-label]="medio() === 'YAPE' ? 'Cobro con QR de Yape' : 'Cobro con tarjeta'">
       <app-aviso [mensaje]="error()" />
       @if (cobro(); as c) {
         <div class="flex flex-col items-center gap-2 text-center">
           <p class="text-sm text-slate-600">Cobro N° {{ c.numero }} · monto fijo</p>
           <p class="text-2xl font-semibold text-slate-900">{{ c.monto | monto }}</p>
           @if (qr(); as imagen) {
-            <img [src]="imagen" alt="Código QR para pagar con Yape" class="h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
+            <img [src]="imagen" [alt]="medio() === 'YAPE' ? 'Código QR para pagar con Yape' : 'Código QR para pagar con tarjeta'" class="h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
           }
           <p class="text-sm text-slate-600">
-            El cliente escanea el QR con la cámara de su celular, ingresa su número de Yape y el código de la app Yape.
+            @if (medio() === 'YAPE') {
+              El cliente escanea el QR con la cámara de su celular, ingresa su número de Yape y el código de la app Yape.
+            } @else {
+              El cliente escanea el QR con la cámara de su celular y paga con su tarjeta en el formulario seguro de Mercado Pago.
+            }
           </p>
           <p class="text-sm font-medium" [class]="restante() <= 60 ? 'text-amber-700' : 'text-slate-700'">
             Vence en {{ tiempo() }}
@@ -59,6 +63,7 @@ export class CobroYape implements OnInit {
 
   readonly prestamoId = input.required<Uuid>();
   readonly monto = input.required<number>();
+  readonly medio = input<MedioCobro>('YAPE');
   readonly registrado = output<Uuid>();
   readonly cerrado = output<void>();
 
@@ -87,7 +92,7 @@ export class CobroYape implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const creado = await this.cobros.crear(this.prestamoId(), this.monto());
+      const creado = await this.cobros.crear(this.prestamoId(), this.monto(), this.medio());
       const imagen = await QRCode.toDataURL(this.enlace(creado), { width: 320, margin: 1 });
       if (!this.activo) {
         await this.cobros.cancelar(creado.id).catch(() => undefined);

@@ -4,13 +4,16 @@ import {
   CobroCreado,
   CobroPublico,
   EstadoCobro,
+  ConfiguracionPagoTarjeta,
+  MedioCobro,
   PagarCobroParams,
+  PagarTarjetaParams,
   Parametro,
   ResultadoPagoCobro,
   Uuid,
 } from '../core/contrato';
 
-/** Cobro con QR de Yape: el trabajador lo crea y lo consulta; el cliente lo paga desde su celular. */
+/** Cobro con QR (Yape o tarjeta): el trabajador lo crea y lo consulta; el cliente lo paga desde su celular. */
 @Injectable({ providedIn: 'root' })
 export class CobrosService {
   private readonly db = inject(SUPABASE);
@@ -18,17 +21,28 @@ export class CobrosService {
   /**
    * `disponible` = la base de datos ya tiene el script 13 (existe el parámetro).
    * `obligatorio` = yape_requiere_cobro = SI: Yape solo se registra con el QR.
+   * `tarjeta` = ya se ejecutó el script 14 y cobro_tarjeta no es NO: se puede cobrar con tarjeta desde el QR.
    */
-  async configuracion(): Promise<{ disponible: boolean; obligatorio: boolean }> {
-    const fila = resultado<Pick<Parametro, 'valor'> | null>(
-      await this.db.from('parametros').select('valor').eq('clave', 'yape_requiere_cobro').maybeSingle(),
+  async configuracion(): Promise<{ disponible: boolean; obligatorio: boolean; tarjeta: boolean }> {
+    const filas = resultado<Pick<Parametro, 'clave' | 'valor'>[]>(
+      await this.db.from('parametros').select('clave, valor').in('clave', ['yape_requiere_cobro', 'cobro_tarjeta']),
     );
-    return { disponible: fila !== null, obligatorio: fila?.valor === 'SI' };
+    const valor = (clave: string) => filas.find((f) => f.clave === clave)?.valor;
+    return {
+      disponible: valor('yape_requiere_cobro') !== undefined,
+      obligatorio: valor('yape_requiere_cobro') === 'SI',
+      tarjeta: valor('cobro_tarjeta') !== undefined && valor('cobro_tarjeta') !== 'NO',
+    };
   }
 
   /** fn_crear_cobro: el monto se valida y se fija en la base de datos. */
-  async crear(prestamo: Uuid, monto: number): Promise<CobroCreado> {
-    const filas = await rpc(this.db, 'fn_crear_cobro', { p_prestamo: prestamo, p_monto: monto });
+  async crear(prestamo: Uuid, monto: number, medio: MedioCobro = 'YAPE'): Promise<CobroCreado> {
+    // Con Yape se mantiene la llamada de 2 parámetros: funciona también si la base aún no tiene el script 14.
+    const filas = await rpc(
+      this.db,
+      'fn_crear_cobro',
+      medio === 'YAPE' ? { p_prestamo: prestamo, p_monto: monto } : { p_prestamo: prestamo, p_monto: monto, p_medio: medio },
+    );
     return filas[0];
   }
 
@@ -49,6 +63,16 @@ export class CobrosService {
 
   /** Edge Function pagar-cobro: el cliente paga con su celular y el código de la app Yape. */
   async pagar(datos: PagarCobroParams): Promise<ResultadoPagoCobro> {
+    return funcion<ResultadoPagoCobro>(this.db, 'pagar-cobro', datos);
+  }
+
+  /** Edge Function pagar-cobro (accion: configuracion): la llave pública y el monto para armar el formulario de tarjeta. */
+  async configuracionTarjeta(token: string): Promise<ConfiguracionPagoTarjeta> {
+    return funcion<ConfiguracionPagoTarjeta>(this.db, 'pagar-cobro', { token, accion: 'configuracion' });
+  }
+
+  /** Edge Function pagar-cobro: el cliente paga con el token que generó el formulario seguro de Mercado Pago. */
+  async pagarConTarjeta(datos: PagarTarjetaParams): Promise<ResultadoPagoCobro> {
     return funcion<ResultadoPagoCobro>(this.db, 'pagar-cobro', datos);
   }
 }

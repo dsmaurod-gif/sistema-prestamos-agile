@@ -1,4 +1,4 @@
-// Cobro con QR de Yape (sql/13_cobros_yape.sql): crear el cobro, lo que ve el cliente y el registro del pago
+// Cobro con QR de Yape y con tarjeta (sql/13_cobros_yape.sql y sql/14_cobros_tarjeta.sql): crear el cobro, lo que ve el cliente y el registro del pago
 // solo con la confirmación de Mercado Pago (secreto compartido con la Edge Function).
 // Préstamo base: S/ 1,000 a 2 meses desembolsado el 01/01/2026 -> cuota 1 vence 31/01.
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ const SECRETO = 'secreto-de-prueba';
 let db, prestamo;
 
 beforeEach(async () => {
-  db = await crearBase({ scripts: [...SCRIPTS, '13_cobros_yape.sql'], fecha: '2026-01-01' });
+  db = await crearBase({ scripts: [...SCRIPTS, '13_cobros_yape.sql', '14_cobros_tarjeta.sql'], fecha: '2026-01-01' });
   await db.query(`insert into secretos (clave, valor) values ('cobro_secreto', $1)`, [SECRETO]);
   prestamo = await aprobar(db, await nuevoCliente(db), 1000, 2);
   await sesion(db);
@@ -56,7 +56,7 @@ describe('lo que ve el cliente', () => {
     const p = await uno(db, `select * from fn_cobro_publico($1)`, [c.token]);
     expect(p.estado).toBe('PENDIENTE');
     expect(n(p.monto)).toBe(100);
-    expect(Object.keys(p).sort()).toEqual(['estado', 'id', 'monto', 'mp_payment_id', 'numero', 'vence_en']);
+    expect(Object.keys(p).sort()).toEqual(['estado', 'id', 'medio', 'monto', 'mp_payment_id', 'numero', 'vence_en']);
   });
 
   it('un token desconocido no devuelve nada y uno vencido figura EXPIRADO', async () => {
@@ -147,5 +147,61 @@ describe('compuerta del parámetro yape_requiere_cobro', () => {
     await sesion(db);
     expect(await registrar(await crear(20))).toBeTruthy();
     await expect(pagar(db, prestamo, 10, 'YAPE')).rejects.toThrow(/se cobran con el QR/);
+  });
+});
+
+describe('cobro con tarjeta (medio Transferencia)', () => {
+  const crearTarjeta = (monto, p = prestamo) => uno(db, `select * from fn_crear_cobro($1, $2, 'TRANSFERENCIA')`, [p, monto]);
+
+  it('un cobro sin medio sigue siendo de Yape', async () => {
+    const c = await crear(100);
+    expect((await uno(db, `select * from fn_cobro_publico($1)`, [c.token])).medio).toBe('YAPE');
+  });
+
+  it('el cobro guarda su medio y el cliente lo ve por el token', async () => {
+    const c = await crearTarjeta(100);
+    expect((await uno(db, `select * from fn_cobro_publico($1)`, [c.token])).medio).toBe('TRANSFERENCIA');
+    expect((await uno(db, `select * from fn_cobro_obtener($1)`, [c.id])).medio).toBe('TRANSFERENCIA');
+  });
+
+  it('solo admite Yape o Transferencia', async () => {
+    await expect(uno(db, `select * from fn_crear_cobro($1, 100, 'EFECTIVO')`, [prestamo])).rejects.toThrow(/solo admite Yape o tarjeta/);
+    await expect(uno(db, `select * from fn_crear_cobro($1, 100, null)`, [prestamo])).rejects.toThrow(/solo admite Yape o tarjeta/);
+  });
+
+  it('el máximo de Yape no limita un cobro con tarjeta', async () => {
+    await db.query(`update parametros set valor = '50' where clave = 'yape_monto_maximo'`);
+    await expect(crear(100)).rejects.toThrow(/no puede superar S\/ 50/);
+    expect(n((await crearTarjeta(100)).monto)).toBe(100);
+  });
+
+  it('con cobro_tarjeta en NO no se puede crear un cobro con tarjeta, pero el de Yape sí', async () => {
+    await db.query(`update parametros set valor = 'NO' where clave = 'cobro_tarjeta'`);
+    await expect(crearTarjeta(100)).rejects.toThrow(/desactivado/);
+    expect(n((await crear(100)).monto)).toBe(100);
+  });
+
+  it('mantiene las demás validaciones del monto', async () => {
+    await expect(crearTarjeta(0)).rejects.toThrow(/mayor a 0/);
+    await expect(crearTarjeta(1.005)).rejects.toThrow(/2 decimales/);
+    await db.query(`update parametros set valor = '999999' where clave = 'yape_monto_maximo'`);
+    await expect(crearTarjeta(5000)).rejects.toThrow(/supera el total pendiente/);
+  });
+
+  it('al confirmar el pago se registra como Transferencia, con el monto exacto y el secreto', async () => {
+    const c = await crearTarjeta(100);
+    await expect(registrar(c, 'otro')).rejects.toThrow(/no autorizada/);
+    await expect(registrar(c, SECRETO, 'MP-1', 99.99)).rejects.toThrow(/no coincide/);
+    const pagoId = await registrar(c);
+    const p = await uno(db, `select * from pagos where id = $1`, [pagoId]);
+    expect(p.medio).toBe('TRANSFERENCIA');
+    expect(n(p.monto)).toBe(100);
+    expect(await valor(db, `select estado from cobros where id = $1`, [c.id])).toBe('REGISTRADO');
+  });
+
+  it('con yape_requiere_cobro en SI el cobro con tarjeta se registra igual y la Transferencia manual sigue permitida', async () => {
+    await db.query(`update parametros set valor = 'SI' where clave = 'yape_requiere_cobro'`);
+    expect(await registrar(await crearTarjeta(20))).toBeTruthy();
+    expect(await pagar(db, prestamo, 10, 'TRANSFERENCIA')).toBeTruthy();
   });
 });

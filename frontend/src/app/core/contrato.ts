@@ -165,7 +165,10 @@ export interface PrestamoHistorial {
   estado: EstadoCartera;
 }
 
-// ---------- Cobro con QR de Yape (sql/13_cobros_yape.sql y Edge Functions) ----------
+// ---------- Cobro con QR de Yape o con tarjeta (sql/13_cobros_yape.sql, sql/14_cobros_tarjeta.sql y Edge Functions) ----------
+
+/** Medio de un cobro con QR: Yape, o tarjeta (se registra como Transferencia). */
+export type MedioCobro = 'YAPE' | 'TRANSFERENCIA';
 
 /** Cobro recién creado: el QR lleva /pagar/{token}; el monto lo fijó el servidor. */
 export interface CobroCreado {
@@ -184,6 +187,7 @@ export interface CobroPublico {
   estado: 'PENDIENTE' | 'REGISTRADO' | 'CANCELADO' | 'EXPIRADO';
   vence_en: string;
   mp_payment_id: string | null;
+  medio: MedioCobro;
 }
 
 /** Respuesta de la Edge Function estado-cobro (la consulta la pantalla del trabajador). */
@@ -207,6 +211,25 @@ export interface PagarCobroParams {
   email: string;
 }
 
+/** Lo que entrega el formulario seguro de Mercado Pago: un token de un solo uso, nunca el número de la tarjeta. */
+export interface PagarTarjetaParams {
+  token: string;
+  email: string;
+  tarjeta: {
+    token: string;
+    payment_method_id: string;
+    issuer_id?: string;
+    identificacion_tipo?: string;
+    identificacion_numero?: string;
+  };
+}
+
+/** Llave pública de Mercado Pago (pública por diseño) y monto fijo para armar el formulario de tarjeta. */
+export interface ConfiguracionPagoTarjeta {
+  publicKey: string;
+  monto: number;
+}
+
 
 /** Cada función del contrato con sus parámetros y su respuesta. */
 export interface FuncionesRpc {
@@ -226,8 +249,8 @@ export interface FuncionesRpc {
   fn_comprobante: { params: { p_pago: Uuid }; respuesta: Comprobante };
   fn_cartera_inicio: { params: CarteraParams; respuesta: FilaCartera[] };
   fn_buscar_prestamos: { params: BuscarPrestamosParams; respuesta: PrestamoHistorial[] };
-  /** Crea un cobro con QR de Yape (monto fijado por el servidor, vigencia de 15 minutos). */
-  fn_crear_cobro: { params: { p_prestamo: Uuid; p_monto: number }; respuesta: CobroCreado[] };
+  /** Crea un cobro con QR de Yape o de tarjeta (monto fijado por el servidor, vigencia de 15 minutos). */
+  fn_crear_cobro: { params: { p_prestamo: Uuid; p_monto: number; p_medio?: MedioCobro }; respuesta: CobroCreado[] };
   /** Lo que ve el cliente por el token del QR; sin sesión. */
   fn_cobro_publico: { params: { p_token: string }; respuesta: CobroPublico[] };
   fn_cobro_cancelar: { params: { p_cobro: Uuid }; respuesta: null };

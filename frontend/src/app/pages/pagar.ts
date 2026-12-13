@@ -3,18 +3,19 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { CobroPublico, ResultadoPagoCobro } from '../core/contrato';
+import { FormularioTarjeta } from '../components/formulario-tarjeta';
 import { MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { CobrosService } from '../services/cobros.service';
 
-/** Página pública del QR: el cliente ve el monto fijo y paga con su celular y el código de la app Yape. */
+/** Página pública del QR: el cliente ve el monto fijo y paga con Yape (celular y código) o con su tarjeta. */
 @Component({
   selector: 'app-pagina-pagar',
-  imports: [FormsModule, Aviso, MontoPipe],
+  imports: [FormsModule, Aviso, MontoPipe, FormularioTarjeta],
   template: `
     <main class="grid min-h-screen place-items-center bg-linear-to-br from-vino-900 via-vino-800 to-vino-950 px-4 py-8">
-      <section class="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl" aria-label="Pago con Yape">
-        <h1 class="text-xl font-semibold text-slate-900">Pago con Yape</h1>
+      <section class="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl" [attr.aria-label]="titulo()">
+        <h1 class="text-xl font-semibold text-slate-900">{{ titulo() }}</h1>
         <app-aviso [mensaje]="error()" />
 
         @if (cargando()) {
@@ -36,6 +37,8 @@ import { CobrosService } from '../services/cobros.service';
             <app-aviso tipo="advertencia" [mensaje]="c.estado === 'EXPIRADO' ? 'Este cobro venció. Pida un QR nuevo.' : 'Este cobro fue cancelado.'" />
           } @else if (resultado()?.estado === 'EN_PROCESO') {
             <p class="text-center text-sm text-slate-600">Su pago está en proceso. No vuelva a pagar.</p>
+          } @else if (c.medio === 'TRANSFERENCIA') {
+            <app-formulario-tarjeta [token]="token" (resultado)="alPagarConTarjeta($event)" />
           } @else {
             <form class="space-y-3" (ngSubmit)="pagar()">
               <label class="block">
@@ -80,7 +83,8 @@ export class Pagar implements OnInit {
   protected readonly celular = signal('');
   protected readonly otp = signal('');
   protected readonly email = signal('');
-  private readonly token = this.ruta.snapshot.paramMap.get('token') ?? '';
+  protected readonly token = this.ruta.snapshot.paramMap.get('token') ?? '';
+  protected readonly titulo = computed(() => (this.cobro()?.medio === 'TRANSFERENCIA' ? 'Pago con tarjeta' : 'Pago con Yape'));
 
   protected readonly motivo = computed(() => {
     if (!/^\d{9}$/.test(this.celular().trim())) return 'El celular de Yape tiene 9 dígitos.';
@@ -98,6 +102,17 @@ export class Pagar implements OnInit {
       this.error.set(mensajeDeError(e));
     } finally {
       this.cargando.set(false);
+    }
+  }
+
+  /** El formulario de tarjeta ya cobró: se muestra el resultado y se actualiza el estado del cobro. */
+  protected async alPagarConTarjeta(r: ResultadoPagoCobro): Promise<void> {
+    this.error.set(null);
+    this.resultado.set(r);
+    try {
+      this.cobro.set(await this.cobros.publico(this.token));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
     }
   }
 
