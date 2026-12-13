@@ -119,3 +119,13 @@ Mismo flujo que Yape, con el medio **Transferencia** (el pago se registra con `f
 - Montos: `S/ 1,234.50`. Fechas: `DD/MM/AAAA`.
 - `/inicio`, por prioridad: **negro** (pago recién aplicado, unos segundos), **rojo** (moroso), **amarillo** (vence hoy), **verde** (vence el resto de la semana, lunes a domingo), **neutro** (resto del mes).
 - Antes de aprobar: resumen (monto, plazo, cuota, total, primer vencimiento) + casilla de conformidad.
+
+### Transferencias con voucher (`sql/18_transferencias.sql`)
+Funciones RPC (rol `authenticated`; la tabla `transferencias` no se lee directo):
+- `fn_registrar_transferencia(p_prestamo, p_monto, p_fecha_operacion, p_referencia, p_canal, p_voucher_base64)` → uuid. Queda `PENDIENTE`. Valida voucher (JPG/PNG/PDF por contenido, ≤ `voucher_max_kb`), fecha (no futura, ≤ `dias_max_voucher`), N.° de operación y voucher no repetidos, monto ≤ pendiente a esa fecha. Un TRABAJADOR solo de su sede.
+- `fn_listar_transferencias(p_estado, p_sede)`, `fn_voucher_transferencia(p_id)` → `{mime, base64}`.
+- `fn_confirmar_transferencia(p_id)` → id del pago (solo ASESOR/ADMIN): llama a `fn_registrar_pago` con la fecha del voucher y pasa a `REALIZADO`.
+- `fn_rechazar_transferencia(p_id, p_motivo)` (solo ASESOR/ADMIN) → `RECHAZADO`.
+- `fn_detectar_canal(p_referencia)`: sugiere `AGENTE` (6-7 dígitos) o `APP_BANCO` (8-12); parámetros `op_*`.
+- `fn_comprobante` incluye `transferencia {id, canal, estado, voucher_mime}` cuando el pago viene de una transferencia.
+

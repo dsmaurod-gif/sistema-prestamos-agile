@@ -43,6 +43,8 @@ Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo
 
 > **Pago con voucher:** el integrador ejecuta `16_pago_con_voucher.sql` (después del 15). Si el cliente pagó antes por Yape o transferencia (por ejemplo, la cuota vencía un domingo), el trabajador registra el pago con la fecha y el N.° de operación del voucher (máximo 7 días atrás, sin repetir operación). La mora se calcula solo hasta esa fecha y la boleta muestra el voucher.
 
+> **Transferencias con voucher:** el integrador ejecuta `18_transferencias.sql` (después del 16). El cliente paga por su cuenta (agente o app del banco); el trabajador registra N.° de operación, fecha, monto y el voucher (JPG, PNG o PDF, obligatorio). La transferencia queda **Pendiente** (aún no es un pago) hasta que un asesor o administrador la confirma (**Realizado**: se registra el pago con la fecha del voucher y se emite el comprobante con el voucher) o la rechaza con un motivo. El sistema valida el archivo (tipo real, tamaño, que no esté dañado) y que no se repita el N.° de operación ni el mismo voucher; por los dígitos del número sugiere si fue en agente o en app (solo una sugerencia). No lee el contenido del voucher: la verificación contra el estado de cuenta es manual.
+
 > **Datos para la presentación:** `17_seed_presentacion.sql` agrega clientes y préstamos ficticios (DNI 8000xxxx) en las 5 sedes, pensados para la fecha simulada 14/12/2026. Se puede volver a ejecutar sin duplicar.
 
 ## Desarrollo

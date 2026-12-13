@@ -41,6 +41,9 @@ export interface DocumentoBoleta {
   archivo: string;
 }
 
+/** Cómo pagó el cliente una transferencia (para la boleta). */
+const TEXTO_CANAL_PAGO = { AGENTE: 'Agente (depósito)', APP_BANCO: 'App o banca por internet', OTRO: 'Otro canal' } as const;
+
 export const AVISO_DEMO = 'DEMOSTRACIÓN - SIN VALOR TRIBUTARIO';
 
 const hora = new Intl.DateTimeFormat('es-PE', {
@@ -102,6 +105,7 @@ export function documentoBoleta(c: Comprobante): DocumentoBoleta {
       { etiqueta: 'Cuota(s)', valor: cuotas },
       { etiqueta: 'Operación', valor: TEXTO_TIPO_PAGO[c.tipo] },
       { etiqueta: 'Medio de pago', valor: TEXTO_MEDIO_PAGO[c.medio] },
+      ...(c.transferencia ? [{ etiqueta: 'Pagó por', valor: TEXTO_CANAL_PAGO[c.transferencia.canal] }] : []),
       ...(c.referencia ? [{ etiqueta: 'Voucher', valor: `Operación N.° ${c.referencia} del ${formatearFecha(c.fecha)}` }] : []),
       { etiqueta: 'Sede', valor: c.sede },
       { etiqueta: 'Atendido por', valor: c.trabajador },

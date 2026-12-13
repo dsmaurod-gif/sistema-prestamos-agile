@@ -45,6 +45,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/prestamos').then((m) => m.Prestamos),
       },
       {
+        path: 'transferencias',
+        title: 'Transferencias',
+        loadComponent: () => import('./pages/transferencias').then((m) => m.Transferencias),
+      },
+      {
         path: 'demo',
         title: 'Modo demostración',
         canActivate: [rolGuard('ADMIN')],

@@ -30,6 +30,7 @@ Característica: Pantalla principal con la cartera de la sede
     Y elijo la operación "Pago total de lo exigible"
     Y elijo el medio de pago "Efectivo"
     Y registro el pago
+    Y acepto la confirmación del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y la tabla ya no muestra "DNI 70000001"
     Cuando elijo en el inicio el estado "Pagados"
@@ -40,7 +41,7 @@ Característica: Pantalla principal con la cartera de la sede
     Cuando cobro desde el inicio el préstamo de "DNI 70000006"
     Y elijo la operación "Amortización parcial"
     Y ingreso el monto "10"
-    Y elijo el medio de pago "Transferencia"
+    Y elijo el medio de pago "Efectivo"
     Y registro el pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y en la tabla veo "DNI 70000006" con el color "Moroso: tiene cuotas vencidas"

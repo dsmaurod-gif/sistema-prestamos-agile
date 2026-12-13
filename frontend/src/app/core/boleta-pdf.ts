@@ -5,7 +5,11 @@ const MARGEN = 10;
 const DERECHA = ANCHO - MARGEN;
 
 /** Descarga el comprobante como PDF en A5. jsPDF se carga recién aquí para no pesar en el arranque. */
-export async function descargarBoletaPdf(d: DocumentoBoleta, imagenQr: string | null): Promise<void> {
+export async function descargarBoletaPdf(
+  d: DocumentoBoleta,
+  imagenQr: string | null,
+  voucher: { mime: string; base64: string } | null = null,
+): Promise<void> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'mm', format: 'a5' });
   let y = 14;
@@ -121,6 +125,23 @@ export async function descargarBoletaPdf(d: DocumentoBoleta, imagenQr: string | 
     y += 5;
   }
   if (d.emisor) escribir(AVISO_DEMO, ANCHO / 2, 9, true, 'center');
+
+  if (voucher) {
+    // El voucher de la transferencia va en una hoja aparte
+    pdf.addPage();
+    y = MARGEN + 4;
+    escribir('Voucher adjunto', MARGEN, 10, true);
+    y += 6;
+    if (voucher.mime === 'application/pdf') {
+      escribir('El voucher es un PDF guardado en el sistema (Transferencias → Ver voucher).', MARGEN, 8);
+    } else {
+      const formato = voucher.mime === 'image/png' ? 'PNG' : 'JPEG';
+      const imagen = 'data:' + voucher.mime + ';base64,' + voucher.base64;
+      const props = pdf.getImageProperties(imagen);
+      const ancho = Math.min(DERECHA - MARGEN, ((190 - y) * props.width) / props.height);
+      pdf.addImage(imagen, formato, MARGEN, y, ancho, (ancho * props.height) / props.width);
+    }
+  }
 
   pdf.save(d.archivo);
 }
