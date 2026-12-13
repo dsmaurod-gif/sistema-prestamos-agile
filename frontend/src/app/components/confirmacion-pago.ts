@@ -33,6 +33,9 @@ import { Icono } from './icono';
         <div id="detalle-confirmacion" class="rounded-xl bg-slate-50 p-4">
           <p class="text-3xl font-semibold text-slate-900">{{ monto() | monto }}</p>
           <p class="mt-1 text-sm text-slate-500">Medio de pago: {{ textoMedio() }}</p>
+          @if (detalle(); as d) {
+            <p class="mt-1 text-xs font-medium text-vino-700">{{ d }}</p>
+          }
         </div>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-center">
           <button type="button" (click)="verComprobante.emit()"
@@ -51,6 +54,8 @@ import { Icono } from './icono';
 export class ConfirmacionPago {
   readonly monto = input.required<number>();
   readonly medio = input.required<MedioPago>();
+  /** Línea adicional, p. ej. el voucher con el que se registró el pago. */
+  readonly detalle = input<string | null>(null);
   readonly cerrar = output<void>();
   readonly verComprobante = output<void>();
 
