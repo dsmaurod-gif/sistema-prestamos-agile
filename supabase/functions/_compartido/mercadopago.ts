@@ -82,6 +82,8 @@ export async function crearPagoYape(
   });
   const j = await leer(r);
   if (!r.ok || j.id === undefined) {
+    // Diagnóstico para los registros de la función (sin tokens ni datos del cliente).
+    console.error('MP /v1/payments falló', r.status, JSON.stringify({ message: j.message, error: j.error, cause: j.cause }));
     throw new ErrorMercadoPago('Mercado Pago no pudo procesar el pago. Intente nuevamente.', r.status >= 500 ? 502 : 400);
   }
   return j as unknown as PagoMP;
