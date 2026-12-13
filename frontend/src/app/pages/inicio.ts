@@ -164,8 +164,8 @@ function nombreDelMes(fecha: string): string {
             <span class="block text-sm font-medium text-slate-700">Mes</span>
             <p id="txt-mes" class="mt-1.5 rounded-xl bg-slate-50 py-2 text-center text-sm font-semibold text-slate-900" aria-live="polite">{{ mesTexto() }}</p>
             <div class="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Mes de la lista">
-              <button type="button" id="btn-mes-anterior" (click)="cambiarMes(-1)" aria-label="Mes anterior" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-vino-300 hover:bg-vino-50 hover:text-vino-800">‹ Anterior</button>
-              <button type="button" id="btn-mes-siguiente" (click)="cambiarMes(1)" aria-label="Mes siguiente" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-vino-300 hover:bg-vino-50 hover:text-vino-800">Siguiente ›</button>
+              <button type="button" id="btn-mes-anterior" (click)="cambiarMes(-1)" [disabled]="!puedeAnterior()" aria-label="Mes anterior" class="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-vino-300 hover:bg-vino-50 hover:text-vino-800">‹ Anterior</button>
+              <button type="button" id="btn-mes-siguiente" (click)="cambiarMes(1)" [disabled]="!puedeSiguiente()" aria-label="Mes siguiente" class="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-vino-300 hover:bg-vino-50 hover:text-vino-800">Siguiente ›</button>
             </div>
             @if (!esMesActual()) {
               <button type="button" (click)="irAlMesActual()" class="mt-2 text-sm font-medium text-vino-700 hover:text-vino-900">Ir al mes actual</button>
@@ -278,6 +278,11 @@ export class Inicio implements OnInit {
   /** Mes que se consulta: primer día ('AAAA-MM-01'). Empieza en el mes de hoy. */
   protected readonly mes = signal('');
   protected readonly mesActual = computed(() => (this.hoy() ? rangoDelMes(this.hoy()).desde : ''));
+  /** Límites de navegación: 12 meses atrás y hasta el plazo máximo (60 meses) hacia adelante. */
+  protected readonly mesMinimo = computed(() => (this.mesActual() ? mesDesplazado(this.mesActual(), -12) : ''));
+  protected readonly mesMaximo = computed(() => (this.mesActual() ? mesDesplazado(this.mesActual(), 60) : '9999-12-01'));
+  protected readonly puedeAnterior = computed(() => !this.mesMinimo() || (this.mes() || this.mesActual()) > this.mesMinimo());
+  protected readonly puedeSiguiente = computed(() => !this.mesMaximo() || (this.mes() || this.mesActual()) < this.mesMaximo());
   protected readonly esMesActual = computed(() => !this.mes() || this.mes() === this.mesActual());
   protected readonly mesTexto = computed(() => nombreDelMes(this.mes() || this.mesActual() || this.hoy()));
   protected readonly cargandoCartera = signal(true);
@@ -325,6 +330,7 @@ export class Inicio implements OnInit {
   });
   protected readonly limite = LIMITE_LISTADO;
   private consulta = 0;
+  private consultaCartera = 0;
 
   async ngOnInit(): Promise<void> {
     try {
@@ -354,22 +360,25 @@ export class Inicio implements OnInit {
   }
 
   private async cargarCartera(): Promise<void> {
+    const numero = ++this.consultaCartera;
+    this.cargandoCartera.set(true);
     this.error.set(null);
     try {
       const puedeOtrasSedes = this.esAsesor();
       const sede = this.sedeFiltro();
       const todas = !sede;
       const mes = this.mes() || null;
-      this.datosCartera.set(
-        await this.prestamos.cartera(
-          puedeOtrasSedes ? { p_sede: todas ? null : Number(sede), p_todas: todas, p_mes: mes } : { p_mes: mes },
-        ),
+      const datos = await this.prestamos.cartera(
+        puedeOtrasSedes ? { p_sede: todas ? null : Number(sede), p_todas: todas, p_mes: mes } : { p_mes: mes },
       );
+      // Si mientras tanto se pidió otro mes, esta respuesta ya está vieja: se descarta.
+      if (numero === this.consultaCartera) this.datosCartera.set(datos);
     } catch (e) {
+      if (numero !== this.consultaCartera) return;
       this.datosCartera.set([]);
       this.error.set(mensajeDeError(e));
     } finally {
-      this.cargandoCartera.set(false);
+      if (numero === this.consultaCartera) this.cargandoCartera.set(false);
     }
   }
 
@@ -416,7 +425,9 @@ export class Inicio implements OnInit {
 
   /** Anterior / Siguiente: cambia el mes de la lista de cobro y de Pagados. */
   protected cambiarMes(delta: number): void {
-    this.mes.set(mesDesplazado(this.mes() || this.mesActual(), delta));
+    const nuevo = mesDesplazado(this.mes() || this.mesActual(), delta);
+    if (nuevo < this.mesMinimo() || nuevo > this.mesMaximo()) return;
+    this.mes.set(nuevo);
     void Promise.all([this.cargarCartera(), this.cargarPrestamos()]);
   }
 
