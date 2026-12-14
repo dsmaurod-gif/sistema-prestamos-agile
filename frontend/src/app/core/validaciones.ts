@@ -43,6 +43,24 @@ export function limpiarMonto(valor: string): string {
   return resto.length > 0 ? `${parteEntera}.${decimales}` : parteEntera;
 }
 
+/**
+ * Buscador de cliente: solo letras, números y espacios (sin guiones ni símbolos).
+ * Si empieza con un dígito es un documento: solo dígitos, hasta 11 (DNI de 8 o RUC de 11). Si no, un nombre: solo letras.
+ */
+export function limpiarBusquedaCliente(valor: string): string {
+  if (/^\s*\d/.test(valor)) return soloDigitos(valor, 11);
+  return valor
+    .replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^\s+/, '')
+    .slice(0, 60);
+}
+
+/** N.° de operación de un voucher: solo letras y números, hasta 40. */
+export function limpiarOperacion(valor: string): string {
+  return valor.replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+}
+
 /** Aplica un sanitizador al campo que disparó el evento y devuelve el texto limpio. */
 export function limpiarCampo(evento: Event, limpiar: (valor: string) => string): string {
   const campo = evento.target as HTMLInputElement;

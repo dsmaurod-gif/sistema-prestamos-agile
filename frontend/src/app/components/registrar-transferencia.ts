@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CanalTransferencia, ConfigLecturaIA, FechaISO, ResultadoVerificacion, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
+import { limpiarCampo, limpiarMonto, limpiarOperacion } from '../core/validaciones';
 import { PrestamosService } from '../services/prestamos.service';
 import { TransferenciasService } from '../services/transferencias.service';
 import { Icono } from './icono';
@@ -71,8 +72,8 @@ function sumarDias(fecha: string, dias: number): string {
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Monto del voucher (S/)</span>
-            <input id="inp-monto-transf" type="number" min="0.01" step="0.01" inputmode="decimal" [value]="monto()"
-              (input)="monto.set($any($event.target).value)"
+            <input id="inp-monto-transf" type="text" maxlength="9" inputmode="decimal" autocomplete="off" [value]="monto()"
+              (input)="monto.set(limpiarCampo($event, limpiarMonto))"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
           </label>
           <label class="block">
@@ -84,7 +85,7 @@ function sumarDias(fecha: string, dias: number): string {
           <label class="block">
             <span class="text-sm font-medium text-slate-700">N.° de operación</span>
             <input id="inp-ref-transf" type="text" inputmode="numeric" maxlength="40" placeholder="Ej. 48291736" [value]="referencia()"
-              (input)="cambiarReferencia($any($event.target).value)"
+              (input)="cambiarReferencia(limpiarCampo($event, limpiarOperacion))"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
           </label>
           <label class="block">
@@ -174,6 +175,9 @@ export class RegistrarTransferencia {
   protected readonly canales = (Object.keys(TEXTO_CANAL) as CanalTransferencia[]).map((valor) => ({ valor, texto: TEXTO_CANAL[valor] }));
   protected readonly hoy = signal('');
   protected readonly fechaMinima = computed(() => (this.hoy() ? sumarDias(this.hoy(), -DIAS_MAX) : ''));
+  protected readonly limpiarCampo = limpiarCampo;
+  protected readonly limpiarMonto = limpiarMonto;
+  protected readonly limpiarOperacion = limpiarOperacion;
   protected readonly monto = signal('');
   protected readonly fecha = signal('');
   protected readonly referencia = signal('');

@@ -8,6 +8,7 @@ import {
   errorDni,
   errorRuc,
   errorTelefono,
+  limpiarBusquedaCliente,
   limpiarCampo,
   limpiarNombre,
   limpiarTelefono,
@@ -48,7 +49,7 @@ const CAMPO =
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-vino-700">Clientes</p>
           <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Clientes</h1>
-          <p class="mt-1 text-slate-500">Busca un cliente por DNI o nombre, o registra uno nuevo.</p>
+          <p class="mt-1 text-slate-500">Busca un cliente por DNI, RUC o nombre, o registra uno nuevo.</p>
         </div>
         <nav class="flex gap-1 rounded-xl bg-slate-100 p-1">
           <button id="tab-buscar" type="button" (click)="cambiarVista('buscar')" [class]="pestana('buscar')">Buscar</button>
@@ -59,8 +60,8 @@ const CAMPO =
       @if (vista() === 'buscar') {
         <div class="space-y-4">
           <form (ngSubmit)="buscar()" class="flex gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" novalidate>
-            <input id="input-busqueda-cliente" type="search" name="q" [(ngModel)]="consulta"
-              placeholder="DNI, nombre o apellido…" maxlength="60" autocomplete="off" [disabled]="buscando()"
+            <input id="input-busqueda-cliente" type="search" name="q" [value]="consulta" (input)="consulta = limpiarCampo($event, limpiarBusqueda)"
+              placeholder="DNI, RUC, nombre o apellido…" maxlength="60" autocomplete="off" [disabled]="buscando()"
               class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-vino-500 focus:ring-4 focus:ring-vino-100" />
             <button id="btn-buscar-cliente" type="submit" [disabled]="buscando() || !consulta.trim()"
               class="rounded-xl bg-vino-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-vino-700/25 transition hover:bg-vino-800 disabled:opacity-50 disabled:shadow-none">
@@ -214,6 +215,7 @@ export class Clientes {
   protected readonly errorReg = signal<string | null>(null);
 
   protected readonly limpiarCampo = limpiarCampo;
+  protected readonly limpiarBusqueda = limpiarBusquedaCliente;
   protected readonly errorDni = errorDni;
   protected readonly errorRuc = errorRuc;
   protected readonly errorTelefono = errorTelefono;
@@ -337,7 +339,7 @@ export class Clientes {
       const res = await this.svc.buscar(q);
       this.encontrados.set(res);
       this.buscado.set(true);
-      if (/^\d{8}$/.test(q) && res.length === 1) await this.router.navigate(['/clientes', res[0].id]);
+      if (/^(\d{8}|\d{11})$/.test(q) && res.length === 1) await this.router.navigate(['/clientes', res[0].id]);
     } catch (e) {
       this.errorBuscar.set(mensajeDeError(e));
     } finally {

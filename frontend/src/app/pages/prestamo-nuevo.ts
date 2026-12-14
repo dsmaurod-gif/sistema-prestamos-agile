@@ -7,17 +7,13 @@ import {
   bloquearNoEnteros,
   limpiarCampo,
   limpiarMonto,
-  limpiarNombre,
+  limpiarBusquedaCliente,
   soloDigitos,
 } from '../core/validaciones';
 import { Aviso } from '../components/aviso';
 import { Icono } from '../components/icono';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
-
-/** Búsqueda de cliente: si empieza con un dígito es un DNI (solo dígitos, 8); si no, un nombre (solo letras). */
-const limpiarBusquedaCliente = (valor: string): string =>
-  /^\s*\d/.test(valor) ? soloDigitos(valor, 8) : limpiarNombre(valor, 60);
 
 /** HU-06: captura una solicitud y muestra el informe calculado por la base de datos. */
 @Component({
