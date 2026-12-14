@@ -42,6 +42,22 @@ describe('cronograma', () => {
     expect(n(primera.interes)).toBe(n(1000 * tem));
   });
 
+  it('las cuotas son iguales cada mes (cuota fija): 5,000 a 6 meses = 898.98', async () => {
+    const filas = await cronograma(5000, 6);
+    expect(filas.slice(0, 5).map((f) => n(f.cuota))).toEqual([898.98, 898.98, 898.98, 898.98, 898.98]);
+    expect(Math.abs(Number(filas[5].cuota) - 898.98)).toBeLessThan(0.1); // la última absorbe los céntimos de redondeo
+    expect(n(filas[0].interes)).toBeGreaterThan(n(filas[5].interes)); // el interés baja y el capital sube
+    expect(n(filas[0].capital)).toBeLessThan(n(filas[5].capital));
+  });
+
+  it.each([[1000, 3], [10000, 24], [3333.33, 7], [250, 12], [10000, 60]])(
+    'todas las cuotas valen lo mismo, salvo la última por céntimos (S/ %s a %s meses)', async (monto, plazo) => {
+      const filas = await cronograma(monto, plazo);
+      const fija = Number(filas[0].cuota);
+      for (const f of filas.slice(0, -1)) expect(Number(f.cuota)).toBe(fija);
+      expect(Math.abs(Number(filas.at(-1).cuota) - fija)).toBeLessThan(0.5);
+    });
+
   it('rechaza montos no positivos y plazos fuera de rango', async () => {
     await expect(cronograma(0, 12)).rejects.toThrow(/mayor a 0/);
     await expect(cronograma(1000, 0)).rejects.toThrow(/plazo/);

@@ -39,13 +39,13 @@ Todos los parámetros van **con nombre** y con el prefijo `p_`.
 `p_cliente`, `p_monto`, `p_plazo` (meses), `p_fecha_desembolso` (opcional; **puede ser un día pasado**, nunca futuro; sin valor = fecha del sistema).
 ```json
 { "aprobable": true, "motivos": [], "estado_cliente": "AL_DIA", "capital_vigente": 0.00,
-  "disponible": 10000.00, "monto_maximo": 10000.00, "primera_cuota": 943.85,
+  "disponible": 10000.00, "monto_maximo": 10000.00, "primera_cuota": 898.98,
   "total_a_pagar": 5386.82, "total_intereses": 386.82, "primer_vencimiento": "2026-11-18" }
 ```
 Si `aprobable` es `false`, mostrar **todos** los `motivos`.
 
 ### `fn_aprobar_prestamo` → `uuid`
-`p_cliente`, `p_monto`, `p_plazo`, `p_cliente_conforme` (debe ser `true`), `p_fecha_desembolso` (opcional, igual que arriba). Revalida las reglas y crea el préstamo con su cronograma (capital constante). No existe anulación.
+`p_cliente`, `p_monto`, `p_plazo`, `p_cliente_conforme` (debe ser `true`), `p_fecha_desembolso` (opcional, igual que arriba). Revalida las reglas y crea el préstamo con su cronograma (cuota fija: todas las cuotas iguales). No existe anulación.
 
 ### `fn_registrar_pago` → `uuid` (id del pago)
 `p_prestamo`, `p_monto` (> 0, máx. 2 decimales, **sin mínimo**: S/ 0.01 es válido; no puede superar el total pendiente), `p_medio` (`EFECTIVO` | `YAPE` | `TRANSFERENCIA`).

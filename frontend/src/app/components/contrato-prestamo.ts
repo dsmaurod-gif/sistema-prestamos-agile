@@ -120,7 +120,7 @@ function sumar(valores: number[]): number {
           <p><span class="text-slate-600">Plazo:</span> {{ p.plazo_meses }} meses</p>
           <p><span class="text-slate-600">Tasa:</span> {{ tasa() }}% TEA (tasa efectiva anual)</p>
           <p class="col-span-2">
-            <span class="text-slate-600">Método de cuota:</span> Capital constante (amortización igual cada mes)
+            <span class="text-slate-600">Método de cuota:</span> Cuota fija (todas las cuotas valen lo mismo)
           </p>
         </section>
 
