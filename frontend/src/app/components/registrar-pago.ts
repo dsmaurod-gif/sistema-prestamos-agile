@@ -9,7 +9,7 @@ import { RegistrarTransferencia, TransferenciaRegistrada } from './registrar-tra
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
 import { DetallePagoVista } from './detalle-pago';
-import { ComprobantePago } from './comprobante-pago';
+import { VentanaComprobante } from './ventana-comprobante';
 import { ConfirmacionPago } from './confirmacion-pago';
 
 type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
@@ -26,7 +26,7 @@ export interface PagoRegistrado {
  */
 @Component({
   selector: 'app-registrar-pago',
-  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago, RegistrarTransferencia, DetallePagoVista],
+  imports: [Aviso, MontoPipe, FechaPipe, VentanaComprobante, CobroYape, ConfirmacionPago, RegistrarTransferencia, DetallePagoVista],
   template: `
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
@@ -36,8 +36,16 @@ export interface PagoRegistrado {
         <p class="text-sm text-slate-500">Cargando deuda…</p>
       } @else {
         @if (pagoId(); as id) {
-          <app-aviso tipo="info" mensaje="Pago registrado." />
-          <div id="comprobante-registrado"><app-comprobante-pago [pagoId]="id" /></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-vino-200 bg-vino-50/40 px-3 py-2 text-sm">
+            <span class="font-medium text-slate-800">Pago registrado.</span>
+            <button type="button" id="btn-ver-comprobante" (click)="comprobanteAbierto.set(true)"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Ver comprobante
+            </button>
+          </div>
+          @if (comprobanteAbierto()) {
+            <app-ventana-comprobante [pagoId]="id" (cerrar)="comprobanteAbierto.set(false)" />
+          }
         }
         @if (totalPendiente() === 0) {
           <p class="text-sm text-slate-600">El préstamo no tiene deuda pendiente.</p>
@@ -166,6 +174,8 @@ export class RegistrarPago {
   protected readonly medio = signal<MedioPago | ''>('');
   protected readonly cargando = signal(false);
   protected readonly guardando = signal(false);
+  /** Ventana con el comprobante del último pago registrado. */
+  protected readonly comprobanteAbierto = signal(false);
   protected readonly pagoId = signal<Uuid | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly cobrandoQr = signal(false);
@@ -284,19 +294,14 @@ export class RegistrarPago {
     }
   }
 
-  /** Cierra el aviso y lleva al comprobante; si aún se está cargando, espera (hasta 5 s) a que aparezca. */
+  /** Cierra el aviso y abre el comprobante del pago en su propia ventana (imprimir / descargar PDF). */
   protected verComprobante(): void {
     this.confirmacion.set(null);
-    let intentos = 0;
-    const ir = (): void => {
-      const caja = document.getElementById('comprobante-registrado');
-      if (caja && caja.offsetHeight > 40) caja.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      else if (++intentos < 50) setTimeout(ir, 100);
-    };
-    setTimeout(ir);
+    this.comprobanteAbierto.set(true);
   }
 
   protected nuevoPago(): void {
+    this.comprobanteAbierto.set(false);
     this.confirmacion.set(null);
     this.cobrandoQr.set(false);
     this.pagoId.set(null);
