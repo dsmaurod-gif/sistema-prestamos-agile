@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 import { Uuid } from '../core/contrato';
 import { FechaPipe, MontoPipe } from '../core/formato';
+import { porcentajeIgv, separarIgv } from '../core/igv';
+import { formatearTasa, tcea } from '../core/tcea';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamoContrato, PrestamosService } from '../services/prestamos.service';
 import { Aviso } from './aviso';
@@ -119,6 +121,10 @@ function sumar(valores: number[]): number {
           </p>
           <p><span class="text-slate-600">Plazo:</span> {{ p.plazo_meses }} meses</p>
           <p><span class="text-slate-600">Tasa:</span> {{ tasa() }}% TEA (tasa efectiva anual)</p>
+          <p><span class="text-slate-600">TCEA:</span> <strong>{{ tceaTexto() }}</strong> (tasa de costo efectivo anual: todo lo que se paga en las cuotas{{ p.igv_tasa ? ', incluido el IGV' : '' }}; no incluye la mora)</p>
+          @if (p.igv_tasa) {
+            <p><span class="text-slate-600">IGV:</span> {{ igvPorcentaje(p.igv_tasa) }}% sobre los intereses, incluido en cada cuota</p>
+          }
           <p class="col-span-2">
             <span class="text-slate-600">Método de cuota:</span> Cuota fija (todas las cuotas valen lo mismo)
           </p>
@@ -133,6 +139,9 @@ function sumar(valores: number[]): number {
               <th class="py-1 pr-2 text-right">Cuota</th>
               <th class="py-1 pr-2 text-right">Capital</th>
               <th class="py-1 pr-2 text-right">Interés</th>
+              @if (p.igv_tasa) {
+                <th class="py-1 pr-2 text-right">IGV</th>
+              }
               <th class="py-1 text-right">Saldo</th>
             </tr>
           </thead>
@@ -143,7 +152,10 @@ function sumar(valores: number[]): number {
                 <td class="py-1 pr-2">{{ c.fecha_vencimiento | fecha }}</td>
                 <td class="py-1 pr-2 text-right">{{ c.cuota | monto }}</td>
                 <td class="py-1 pr-2 text-right">{{ c.capital | monto }}</td>
-                <td class="py-1 pr-2 text-right">{{ c.interes | monto }}</td>
+                <td class="py-1 pr-2 text-right">{{ separarIgv(c.interes, p.igv_tasa).interes | monto }}</td>
+                @if (p.igv_tasa) {
+                  <td class="py-1 pr-2 text-right">{{ separarIgv(c.interes, p.igv_tasa).igv | monto }}</td>
+                }
                 <td class="py-1 text-right">{{ c.saldo | monto }}</td>
               </tr>
             }
@@ -154,6 +166,9 @@ function sumar(valores: number[]): number {
               <td class="py-1 pr-2 text-right">{{ totales().cuota | monto }}</td>
               <td class="py-1 pr-2 text-right">{{ totales().capital | monto }}</td>
               <td class="py-1 pr-2 text-right">{{ totales().interes | monto }}</td>
+              @if (p.igv_tasa) {
+                <td class="py-1 pr-2 text-right">{{ totales().igv | monto }}</td>
+              }
               <td class="py-1"></td>
             </tr>
           </tfoot>
@@ -205,11 +220,26 @@ export class ContratoPrestamo {
   );
   protected readonly totales = computed(() => {
     const cuotas = this.prestamo()?.cuotas ?? [];
+    const igvTasa = this.prestamo()?.igv_tasa;
+    const partes = cuotas.map((c) => separarIgv(c.interes, igvTasa));
     return {
       cuota: sumar(cuotas.map((c) => c.cuota)),
       capital: sumar(cuotas.map((c) => c.capital)),
-      interes: sumar(cuotas.map((c) => c.interes)),
+      interes: sumar(partes.map((x) => x.interes)),
+      igv: sumar(partes.map((x) => x.igv)),
     };
+  });
+
+  /** EXPERIMENTO (sql/28): separa el IGV del interés de la cuota. */
+  protected readonly separarIgv = separarIgv;
+  protected readonly igvPorcentaje = porcentajeIgv;
+
+  /** TCEA del cronograma del contrato. */
+  protected readonly tceaTexto = computed(() => {
+    const p = this.prestamo();
+    if (!p) return '—';
+    const cuotas = [...p.cuotas].sort((a, b) => a.numero - b.numero).map((c) => c.cuota);
+    return formatearTasa(tcea(p.monto, cuotas));
   });
 
   constructor() {

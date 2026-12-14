@@ -2,6 +2,8 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { ActivatedRoute, Router } from '@angular/router';
 import { Cliente, EvaluacionPrestamo } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
+import { porcentajeIgv, separarIgv } from '../core/igv';
+import { DIAS_ENTRE_CUOTAS, formatearTasa, tceaDeEvaluacion } from '../core/tcea';
 import { mensajeDeError } from '../core/supabase';
 import {
   bloquearNoEnteros,
@@ -232,7 +234,11 @@ import { PrestamosService } from '../services/prestamos.service';
               <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Monto máximo</dt><dd class="mt-1 text-lg font-bold text-slate-900">{{ montoTexto(informe.monto_maximo) }}</dd></div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Primera cuota</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.primera_cuota) }}</dd></div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total a pagar</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_a_pagar) }}</dd></div>
-              <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total de intereses</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_intereses) }}</dd></div>
+              <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total de intereses</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_intereses) }}</dd>
+                @if (igvTasa() > 0 && informe.total_intereses !== null) {
+                  <dd class="mt-0.5 text-xs text-vino-700">Incluye IGV {{ igvPorcentaje() }} %: {{ igvDeIntereses(informe.total_intereses) }}</dd>
+                }
+              </div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Primer vencimiento</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ fechaTexto(informe.primer_vencimiento) }}</dd></div>
             </dl>
 
@@ -240,13 +246,25 @@ import { PrestamosService } from '../services/prestamos.service';
               <div class="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-6">
                 <h3 class="text-lg font-bold text-slate-900">Resumen antes de aprobar</h3>
                 <p class="mt-1 text-sm text-slate-600">Verifica las condiciones mostradas y confirma la conformidad del cliente.</p>
-                <dl class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <dl class="mt-5 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
                   <div><dt class="text-xs text-slate-500">Monto</dt><dd class="font-semibold text-slate-900">{{ montoTexto(montoSolicitado()) }}</dd></div>
                   <div><dt class="text-xs text-slate-500">Plazo</dt><dd class="font-semibold text-slate-900">{{ plazo() }} meses</dd></div>
                   <div><dt class="text-xs text-slate-500">Cuota</dt><dd class="font-semibold text-slate-900">{{ montoTexto(informe.primera_cuota) }}</dd></div>
                   <div><dt class="text-xs text-slate-500">Total a pagar</dt><dd class="font-semibold text-slate-900">{{ montoTexto(informe.total_a_pagar) }}</dd></div>
                   <div><dt class="text-xs text-slate-500">Primer vencimiento</dt><dd class="font-semibold text-slate-900">{{ fechaTexto(informe.primer_vencimiento) }}</dd></div>
+                  <div>
+                    <dt class="text-xs text-slate-500" title="Tasa de costo efectivo anual: todo lo que paga el cliente en sus cuotas (interés e IGV), sin mora">TCEA</dt>
+                    <dd class="font-semibold text-slate-900">{{ tceaTexto(informe.primera_cuota, informe.total_a_pagar) }}</dd>
+                  </div>
                 </dl>
+                <p class="mt-3 text-xs text-slate-500">
+                  TEA {{ teaTexto() }} ·
+                  @if (igvTasa() > 0) {
+                    la cuota incluye el IGV ({{ igvPorcentaje() }} %) de los intereses, por eso la TCEA es mayor que la TEA.
+                  } @else {
+                    sin otros cargos en la cuota, la TCEA es igual a la TEA.
+                  }
+                </p>
                 <label class="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800">
                   <input
                     type="checkbox"
@@ -429,12 +447,17 @@ export class PrestamoNuevo implements OnInit, OnDestroy {
     this.evaluacion.set(null);
     this.reiniciarAprobacion();
     try {
-      this.evaluacion.set(await this.prestamos.evaluar({
+      const [evaluacion, igv] = await Promise.all([
+        this.prestamos.evaluar({
           p_cliente: cliente.id,
           p_monto: monto,
           p_plazo: plazo,
           p_fecha_desembolso: this.fechaDesembolso(),
-        }));
+        }),
+        this.prestamos.igvVigente(),
+      ]);
+      this.igvTasa.set(igv);
+      this.evaluacion.set(evaluacion);
     } catch (error) {
       this.errorEvaluacion.set(mensajeDeError(error));
     } finally {
@@ -480,6 +503,32 @@ export class PrestamoNuevo implements OnInit, OnDestroy {
     this.clienteConforme.set(false);
     this.prestamoCreado.set(null);
     this.errorAprobacion.set(null);
+  }
+
+  /** EXPERIMENTO (sql/28): IGV de la cuota de un préstamo nuevo; 0 = sin IGV en la cuota. */
+  protected readonly igvTasa = signal(0);
+
+  /** Parte de los intereses que es IGV (los intereses del informe ya lo incluyen). */
+  protected igvDeIntereses(total: number | null): string {
+    return formatearMonto(separarIgv(total ?? 0, this.igvTasa()).igv);
+  }
+
+  protected igvPorcentaje(): string {
+    return porcentajeIgv(this.igvTasa());
+  }
+
+  /** TCEA de la solicitud evaluada (con IGV si la cuota lo incluye). */
+  protected tceaTexto(cuota: number | null, total: number | null): string {
+    return formatearTasa(tceaDeEvaluacion(this.montoSolicitado(), Number(this.plazo()), cuota, total));
+  }
+
+  /** TEA = TCEA del mismo cronograma sin IGV: (1 + TEM)^12 - 1, con TEM = (1 + TCEA)^(1/12) / (1 + IGV). */
+  protected teaTexto(): string {
+    const informe = this.evaluacion();
+    const t = tceaDeEvaluacion(this.montoSolicitado(), Number(this.plazo()), informe?.primera_cuota ?? null, informe?.total_a_pagar ?? null);
+    if (t === null) return '—';
+    const temConIgv = Math.pow(1 + t, DIAS_ENTRE_CUOTAS / 360) - 1;
+    return formatearTasa(Math.pow(1 + temConIgv / (1 + this.igvTasa()), 360 / DIAS_ENTRE_CUOTAS) - 1);
   }
 
   protected montoTexto(valor: number | null): string {

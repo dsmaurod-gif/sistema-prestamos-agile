@@ -309,6 +309,8 @@ export interface FuncionesRpc {
   fn_capital_vigente: { params: ClienteParams; respuesta: number };
   /** Fecha operativa del sistema (America/Lima o la fecha simulada). */
   fn_fecha_hoy: { params: Record<string, never>; respuesta: FechaISO };
+  /** EXPERIMENTO (sql/28_igv_en_cuota.sql). */
+  fn_igv_vigente: { params: Record<string, never>; respuesta: number };
   /** Solo ADMIN: fija la fecha simulada ('' = fecha real) y devuelve el valor guardado. */
   fn_fijar_fecha_referencia: { params: { p_fecha: string }; respuesta: string };
   fn_cuotas_prestamo: { params: { p_prestamo: Uuid }; respuesta: CuotaCalculada[] };
@@ -384,6 +386,8 @@ export interface Prestamo {
   monto: number;
   plazo_meses: number;
   tea: number;
+  /** EXPERIMENTO (sql/28): IGV cobrado sobre el interés de cada cuota; 0 o ausente = sin IGV en la cuota. */
+  igv_tasa?: number;
   fecha_desembolso: FechaISO;
   estado: EstadoPrestamo;
 }

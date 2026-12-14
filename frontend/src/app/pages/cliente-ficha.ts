@@ -4,6 +4,7 @@ import { Aviso } from '../components/aviso';
 import { Icono } from '../components/icono';
 import { Cliente, DeudaCliente, EstadoCliente, PrestamoConCuotas } from '../core/contrato';
 import { FechaPipe, formatearFecha, formatearMonto, MontoPipe } from '../core/formato';
+import { separarIgv } from '../core/igv';
 import { mensajeDeError } from '../core/supabase';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
@@ -253,6 +254,9 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
                           <th class="px-4 py-2.5 text-right font-medium">Cuota</th>
                           <th class="px-4 py-2.5 text-right font-medium">Capital</th>
                           <th class="px-4 py-2.5 text-right font-medium">Interés</th>
+                          @if (p.igv_tasa) {
+                            <th class="px-4 py-2.5 text-right font-medium">IGV</th>
+                          }
                           <th class="px-4 py-2.5 text-right font-medium">Saldo</th>
                           <th class="px-4 py-2.5 font-medium">Estado</th>
                           <th class="px-4 py-2.5 font-medium">F. pago</th>
@@ -265,7 +269,10 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
                             <td class="px-4 py-2 font-mono">{{ cuota.fecha_vencimiento | fecha }}</td>
                             <td class="px-4 py-2 text-right">{{ cuota.cuota | monto }}</td>
                             <td class="px-4 py-2 text-right">{{ cuota.capital | monto }}</td>
-                            <td class="px-4 py-2 text-right">{{ cuota.interes | monto }}</td>
+                            <td class="px-4 py-2 text-right">{{ separarIgv(cuota.interes, p.igv_tasa).interes | monto }}</td>
+                            @if (p.igv_tasa) {
+                              <td class="px-4 py-2 text-right">{{ separarIgv(cuota.interes, p.igv_tasa).igv | monto }}</td>
+                            }
                             <td class="px-4 py-2 text-right">{{ cuota.saldo | monto }}</td>
                             <td class="px-4 py-2" [class]="cuotaEstiloEstado(cuota.estado)">{{ cuotaTextoEstado(cuota.estado) }}</td>
                             <td class="px-4 py-2 font-mono text-slate-400">{{ cuota.fecha_pago ? (cuota.fecha_pago | fecha) : '—' }}</td>
@@ -361,6 +368,9 @@ export class ClienteFicha implements OnInit {
   protected cuotasVencidas(p: PrestamoConCuotas): number {
     return p.cuotas?.filter((c) => c.estado === 'VENCIDA').length ?? 0;
   }
+
+  /** EXPERIMENTO (sql/28): separa el IGV del interés de la cuota. */
+  protected readonly separarIgv = separarIgv;
 
   protected cuotasOrdenadas(p: PrestamoConCuotas): PrestamoConCuotas['cuotas'] {
     return [...(p.cuotas ?? [])].sort((a, b) => a.numero - b.numero);
