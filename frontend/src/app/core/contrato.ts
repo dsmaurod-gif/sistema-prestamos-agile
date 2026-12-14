@@ -117,7 +117,7 @@ export interface Comprobante {
   /** N.° de operación del voucher; solo en pagos registrados con la fecha de su voucher. */
   referencia?: string | null;
   /** Si el pago viene de una transferencia confirmada (sql/18): su canal y el tipo de su voucher. */
-  transferencia?: { id: Uuid; canal: CanalTransferencia; estado: EstadoTransferencia; voucher_mime: string } | null;
+  transferencia?: { id: Uuid; canal: CanalTransferencia; estado: EstadoTransferencia; voucher_mime: string; verificado_ia?: boolean; automatica?: boolean } | null;
   /** Solo lo trae fn_boleta (sql/15_boleta.sql): emisor y reparto tributario del pago. */
   boleta?: DatosBoleta;
 }
@@ -384,4 +384,21 @@ export interface Transferencia {
   resuelto_en: string | null;
   motivo_rechazo: string | null;
   pago_id: Uuid | null;
+  /** Lectura del voucher con IA (sql/19_lectura_ia_voucher.sql); null si no se leyó. */
+  ia_veredicto: VeredictoIA | null;
+  ia_motivos: string[];
+  ia_datos: { monto?: number | null; fecha?: string | null; numero_operacion?: string | null; destinatario?: string | null; confianza?: number | null } | null;
+  confirmada_auto: boolean;
+}
+
+/** VERIFICADO: todo coincide. REVISAR: hay diferencias o algo no se pudo comprobar. SIN_VERIFICAR: no se pudo leer. */
+export type VeredictoIA = 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
+
+/** Respuesta de la Edge Function leer-voucher. */
+export interface ResultadoLecturaVoucher {
+  estado: 'omitido' | 'leido';
+  veredicto?: VeredictoIA;
+  motivos?: string[];
+  confirmada?: boolean;
+  pago_id?: Uuid | null;
 }

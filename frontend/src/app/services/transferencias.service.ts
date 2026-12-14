@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
-import { resultado, SUPABASE } from '../core/supabase';
-import { CanalTransferencia, EstadoTransferencia, FechaISO, Transferencia, Uuid } from '../core/contrato';
+import { funcion, resultado, SUPABASE } from '../core/supabase';
+import { CanalTransferencia, EstadoTransferencia, FechaISO, ResultadoLecturaVoucher, Transferencia, Uuid } from '../core/contrato';
 
 export interface NuevaTransferencia {
   prestamo: Uuid;
@@ -34,6 +34,18 @@ export class TransferenciasService {
         p_voucher_base64: n.voucherBase64,
       }),
     );
+  }
+
+  /**
+   * Lee el voucher con IA y, si todo coincide y la confirmación automática está activa, la confirma sola.
+   * Nunca lanza error: si la IA falla, la transferencia sigue PENDIENTE y la confirma una persona.
+   */
+  async leerVoucher(id: Uuid): Promise<ResultadoLecturaVoucher | null> {
+    try {
+      return await funcion<ResultadoLecturaVoucher>(this.db, 'leer-voucher', { transferencia_id: id });
+    } catch {
+      return null;
+    }
   }
 
   async listar(estado: EstadoTransferencia | null, sede: number | null): Promise<Transferencia[]> {

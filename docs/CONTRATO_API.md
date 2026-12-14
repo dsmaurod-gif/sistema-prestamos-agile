@@ -129,3 +129,12 @@ Funciones RPC (rol `authenticated`; la tabla `transferencias` no se lee directo)
 - `fn_detectar_canal(p_referencia)`: sugiere `AGENTE` (6-7 dígitos) o `APP_BANCO` (8-12); parámetros `op_*`.
 - `fn_comprobante` incluye `transferencia {id, canal, estado, voucher_mime}` cuando el pago viene de una transferencia.
 
+### Lectura del voucher con IA (`sql/19_lectura_ia_voucher.sql` + Edge Function `leer-voucher`)
+Todo apagado por defecto (parámetros en `parametros`): `lectura_ia_voucher`, `ia_confirmacion_automatica`, `ia_monto_max_auto` (500), `ia_confianza_min` (0.85), `ia_destinatarios` (nombres de las cuentas de la empresa separados por `;`).
+- Edge Function `leer-voucher` (POST `{transferencia_id}`, requiere sesión): pide el archivo con `fn_voucher_para_lectura(p_id)` (sesión del trabajador; null si la lectura está apagada, ya se leyó, no está pendiente o es PDF), lo manda a Gemini (secreto `GEMINI_API_KEY`, opcional `GEMINI_MODEL`) y guarda lo leído con `fn_guardar_lectura_ia`. Responde `{estado: 'omitido'|'leido', veredicto?, motivos?, confirmada?, pago_id?}`.
+- `fn_guardar_lectura_ia(p_id, p_datos, p_error)`: **solo `service_role`** (el navegador no puede inventar un «verificado»). Compara lo leído con lo registrado (monto, fecha, N.° de operación, destinatario por las 2 primeras letras de cada palabra, señales de edición, confianza) → `VERIFICADO` | `REVISAR` (con `ia_motivos`) | `SIN_VERIFICAR` (la IA falló).
+- `fn_confirmar_automatica(p_id)` (sesión de quien registró): solo si el parámetro está en `on`, el veredicto guardado es `VERIFICADO` y el monto ≤ `ia_monto_max_auto`; registra el pago como `fn_confirmar_transferencia` y marca `confirmada_auto`. Si no aplica, devuelve null y sigue PENDIENTE.
+- `fn_listar_transferencias` devuelve además `ia_veredicto, ia_motivos, ia_datos, confirmada_auto`; `fn_comprobante.transferencia` trae `verificado_ia` y `automatica`.
+- La IA solo lee una imagen: no sabe si el dinero llegó. Por eso hay tope de monto, la marca «automática» y revisión posible del asesor.
+
+

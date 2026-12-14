@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CanalTransferencia, FechaISO, Uuid } from '../core/contrato';
+import { CanalTransferencia, FechaISO, ResultadoLecturaVoucher, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamosService } from '../services/prestamos.service';
 import { TransferenciasService } from '../services/transferencias.service';
@@ -58,12 +58,35 @@ function sumarDias(fecha: string, dias: number): string {
   imports: [RouterLink, Icono],
   template: `
     @if (registrada()) {
-      <div id="transferencia-registrada" class="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4" role="status">
-        <p class="flex items-center gap-2 font-semibold text-amber-900"><app-icono nombre="reloj" class="h-5 w-5" /> Transferencia registrada: PENDIENTE de confirmación</p>
-        <p class="text-sm text-amber-900">
-          Aún no es un pago: la deuda del cliente no cambia hasta que un asesor o administrador la confirme.
-          Al confirmarla se registra el pago con la fecha del voucher y se emite el comprobante.
-        </p>
+      <div id="transferencia-registrada" class="space-y-2 rounded-xl border p-4" role="status"
+        [class]="lectura()?.confirmada ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'">
+        @if (lectura()?.confirmada) {
+          <p class="flex items-center gap-2 font-semibold text-emerald-900"><app-icono nombre="reloj" class="h-5 w-5" /> Pago registrado: el voucher fue verificado con IA</p>
+          <p class="text-sm text-emerald-900">
+            Monto, fecha, número de operación y destinatario coinciden. El pago ya figura en la cuenta del cliente
+            (marcado como automático, un asesor puede revisarlo) y el comprobante está en Transferencias.
+          </p>
+        } @else {
+          <p class="flex items-center gap-2 font-semibold text-amber-900"><app-icono nombre="reloj" class="h-5 w-5" /> Transferencia registrada: PENDIENTE de confirmación</p>
+          <p class="text-sm text-amber-900">
+            Aún no es un pago: la deuda del cliente no cambia hasta que un asesor o administrador la confirme.
+            Al confirmarla se registra el pago con la fecha del voucher y se emite el comprobante.
+          </p>
+          @if (leyendo()) {
+            <p id="lectura-ia-leyendo" class="text-sm font-medium text-slate-700">Leyendo el voucher con IA…</p>
+          } @else if (lectura()?.veredicto === 'VERIFICADO') {
+            <p id="lectura-ia-verificado" class="text-sm font-medium text-emerald-800">Voucher verificado con IA: todo coincide. Un asesor solo debe confirmarla.</p>
+          } @else if (lectura()?.veredicto === 'REVISAR') {
+            <div id="lectura-ia-revisar" class="rounded-lg bg-white/70 p-2 text-sm text-amber-900">
+              <p class="font-semibold">La IA pide revisar este voucher:</p>
+              <ul class="list-disc pl-5">
+                @for (m of lectura()?.motivos ?? []; track m) { <li>{{ m }}</li> }
+              </ul>
+            </div>
+          } @else if (lectura()?.veredicto === 'SIN_VERIFICAR') {
+            <p id="lectura-ia-sin" class="text-sm text-slate-600">No se pudo leer el voucher con IA: lo revisará una persona.</p>
+          }
+        }
         <div class="flex flex-wrap gap-2">
           <a routerLink="/transferencias" class="rounded-xl bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800">Ver transferencias</a>
           <button type="button" id="btn-otra-transferencia" (click)="registrada.set(false)"
@@ -159,6 +182,8 @@ export class RegistrarTransferencia {
   protected readonly guardando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly registrada = signal(false);
+  protected readonly leyendo = signal(false);
+  protected readonly lectura = signal<ResultadoLecturaVoucher | null>(null);
   private canalTocado = false;
 
   protected readonly avisoCanal = computed(() => {
@@ -264,13 +289,26 @@ export class RegistrarTransferencia {
         canal,
         voucherBase64: await aBase64(f),
       });
+      this.lectura.set(null);
       this.registrada.set(true);
       this.reiniciar(false);
       this.registradaTransferencia.emit(id);
+      void this.leer(id);
     } catch (e) {
       this.error.set(mensajeDeError(e));
     } finally {
       this.guardando.set(false);
+    }
+  }
+
+  /** Lectura con IA en segundo plano: el registro ya está hecho, así que un fallo aquí no lo afecta. */
+  private async leer(id: Uuid): Promise<void> {
+    this.leyendo.set(true);
+    try {
+      const r = await this.servicio.leerVoucher(id);
+      this.lectura.set(r && r.estado === 'leido' ? r : null);
+    } finally {
+      this.leyendo.set(false);
     }
   }
 

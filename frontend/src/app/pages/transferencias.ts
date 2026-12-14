@@ -93,7 +93,22 @@ const ESTILO: Record<EstadoTransferencia, string> = {
                         <p class="mt-1 max-w-48 text-xs text-slate-500">{{ t.motivo_rechazo }}</p>
                       }
                       @if (t.resuelto_por) {
-                        <p class="mt-1 text-xs text-slate-500">por {{ t.resuelto_por }}</p>
+                        <p class="mt-1 text-xs text-slate-500">por {{ t.resuelto_por }}@if (t.confirmada_auto) { (confirmación automática) }</p>
+                      }
+                      @if (t.ia_veredicto === 'VERIFICADO') {
+                        <p class="ia-verificado mt-1 text-xs font-medium text-emerald-700">IA: voucher verificado</p>
+                        @if (t.ia_datos?.destinatario) {
+                          <p class="text-xs text-slate-500">Leyó: S/ {{ t.ia_datos?.monto }} · {{ t.ia_datos?.destinatario }}</p>
+                        }
+                      } @else if (t.ia_veredicto === 'REVISAR') {
+                        <div class="ia-revisar mt-1 max-w-56 text-xs text-amber-800">
+                          <p class="font-semibold">IA: revisar</p>
+                          <ul class="list-disc pl-4">
+                            @for (m of t.ia_motivos; track m) { <li>{{ m }}</li> }
+                          </ul>
+                        </div>
+                      } @else if (t.ia_veredicto === 'SIN_VERIFICAR') {
+                        <p class="ia-sin mt-1 text-xs text-slate-500">IA: no se pudo leer</p>
                       }
                     </td>
                     <td class="px-3 py-2.5">
