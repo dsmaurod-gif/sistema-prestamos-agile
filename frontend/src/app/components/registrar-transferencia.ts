@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ComprobantePago } from './comprobante-pago';
 import { CanalTransferencia, ConfigLecturaIA, FechaISO, ResultadoVerificacion, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamosService } from '../services/prestamos.service';
@@ -55,7 +56,7 @@ function sumarDias(fecha: string, dias: number): string {
  */
 @Component({
   selector: 'app-registrar-transferencia',
-  imports: [RouterLink, Icono],
+  imports: [RouterLink, Icono, ComprobantePago],
   template: `
     @if (registrada()) {
       <div id="transferencia-registrada" class="space-y-2 rounded-xl border p-4" role="status"
@@ -64,8 +65,11 @@ function sumarDias(fecha: string, dias: number): string {
           <p class="flex items-center gap-2 font-semibold text-emerald-900"><app-icono nombre="reloj" class="h-5 w-5" /> Pago registrado: el voucher fue verificado con IA</p>
           <p class="text-sm text-emerald-900">
             Monto, fecha, número de operación y destinatario coinciden. El pago ya figura en la cuenta del cliente
-            (marcado como automático, un asesor puede revisarlo) y el comprobante está en Transferencias.
+            (marcado como automático, un asesor puede revisarlo). Este es su comprobante:
           </p>
+          @if (pagoAuto(); as pago) {
+            <div class="rounded-xl bg-white p-3"><app-comprobante-pago [pagoId]="pago" /></div>
+          }
         } @else {
           <p class="flex items-center gap-2 font-semibold text-amber-900"><app-icono nombre="reloj" class="h-5 w-5" /> Transferencia registrada: PENDIENTE de confirmación</p>
           <p class="text-sm text-amber-900">
@@ -202,6 +206,8 @@ export class RegistrarTransferencia {
   protected readonly error = signal<string | null>(null);
   protected readonly registrada = signal(false);
   protected readonly confirmada = signal(false);
+  /** Pago registrado por la confirmación automática: se muestra su comprobante de inmediato. */
+  protected readonly pagoAuto = signal<Uuid | null>(null);
   protected readonly config = signal<ConfigLecturaIA>({ activa: false, automatica: false, monto_max_auto: 0 });
   protected readonly verificando = signal(false);
   protected readonly verificacion = signal<ResultadoVerificacion | null>(null);
@@ -328,6 +334,7 @@ export class RegistrarTransferencia {
       // Ya verificada por la IA: si está activa la confirmación automática (y no pasa el tope), el pago se registra sola
       const pago = this.config().activa && this.config().automatica ? await this.servicio.confirmarAutomatica(id) : null;
       this.confirmada.set(pago !== null);
+      this.pagoAuto.set(pago);
       this.registrada.set(true);
       this.reiniciar(false);
       this.registradaTransferencia.emit(id);
@@ -390,6 +397,7 @@ export class RegistrarTransferencia {
     if (quitarAviso) {
       this.registrada.set(false);
       this.confirmada.set(false);
+      this.pagoAuto.set(null);
     }
   }
 }
