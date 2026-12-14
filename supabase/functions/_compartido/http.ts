@@ -1,6 +1,7 @@
 // Pegamento HTTP de las Edge Functions (Deno): CORS, JSON y lectura de variables de entorno.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { ErrorCobro, type Dependencias, ErrorMercadoPago, type Rpc } from './cobros.ts';
+import { ErrorLectura } from './lectura-voucher.ts';
 
 export const CABECERAS = {
   'Access-Control-Allow-Origin': '*',
@@ -47,7 +48,7 @@ export async function atender(req: Request, accion: (cuerpo: Record<string, unkn
     const cuerpo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     return json(await accion(cuerpo));
   } catch (e) {
-    if (e instanceof ErrorCobro || e instanceof ErrorMercadoPago) return json({ error: e.message }, e.estadoHttp);
+    if (e instanceof ErrorCobro || e instanceof ErrorMercadoPago || e instanceof ErrorLectura) return json({ error: e.message }, e.estadoHttp);
     console.error('Error inesperado en la Edge Function:', e instanceof Error ? e.name : 'desconocido');
     return json({ error: 'No se pudo completar la operación. Intente nuevamente.' }, 500);
   }

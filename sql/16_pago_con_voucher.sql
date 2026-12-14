@@ -85,7 +85,8 @@ begin
       raise exception 'Solo un pago por Yape o transferencia puede registrarse con la fecha de su voucher.';
     end if;
     if v_fecha > v_hoy then raise exception 'La fecha del voucher no puede ser futura.'; end if;
-    if v_hoy - v_fecha > v_max then
+    -- La confirmación de una transferencia ya registrada (sql/18) no vuelve a medir los días: se midieron al registrarla
+    if v_hoy - v_fecha > v_max and coalesce(current_setting('app.transferencia_ok', true), '') <> 'on' then
       raise exception 'El voucher tiene más de % días: no se puede registrar con su fecha.', v_max;
     end if;
     if v_ref is null then raise exception 'Ingrese el número de operación del voucher.'; end if;

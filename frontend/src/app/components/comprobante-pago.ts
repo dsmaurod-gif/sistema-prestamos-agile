@@ -5,6 +5,7 @@ import { descargarBoletaPdf } from '../core/boleta-pdf';
 import { Comprobante, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PagosService } from '../services/pagos.service';
+import { ArchivoVoucher, TransferenciasService } from '../services/transferencias.service';
 import { Aviso } from './aviso';
 
 /**
@@ -116,6 +117,17 @@ import { Aviso } from './aviso';
           }
         </dl>
 
+        @if (voucher(); as v) {
+          <section class="space-y-1 border-t border-slate-300 pt-2" id="voucher-adjunto">
+            <p class="font-bold">Voucher adjunto</p>
+            @if (v.mime === 'application/pdf') {
+              <p class="text-slate-600">El voucher es un PDF guardado en el sistema (Transferencias → Ver voucher).</p>
+            } @else {
+              <img [src]="'data:' + v.mime + ';base64,' + v.base64" alt="Voucher de la transferencia" class="mx-auto max-h-64 w-auto max-w-full border border-slate-200" />
+            }
+          </section>
+        }
+
         @if (d.leyenda) {
           <footer class="flex flex-col items-center gap-1 text-center">
             @if (qr(); as imagen) {
@@ -140,6 +152,7 @@ import { Aviso } from './aviso';
 })
 export class ComprobantePago {
   private readonly pagos = inject(PagosService);
+  private readonly transferencias = inject(TransferenciasService);
   private readonly hoja = viewChild<ElementRef<HTMLElement>>('hoja');
 
   readonly pagoId = input<Uuid | null>(null);
@@ -151,6 +164,8 @@ export class ComprobantePago {
     return c ? documentoBoleta(c) : null;
   });
   protected readonly qr = signal<string | null>(null);
+  /** Voucher de la transferencia que originó el pago, si la hubo. */
+  protected readonly voucher = signal<ArchivoVoucher | null>(null);
   protected readonly descargando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly avisoDemo = AVISO_DEMO;
@@ -161,6 +176,7 @@ export class ComprobantePago {
       if (id) void this.cargar(id);
     });
     effect(() => void this.dibujarQr(this.documento()?.qr ?? null));
+    effect(() => void this.cargarVoucher((this.datos() ?? this.cargado())?.transferencia?.id ?? null));
   }
 
   protected async descargar(): Promise<void> {
@@ -169,7 +185,7 @@ export class ComprobantePago {
     this.descargando.set(true);
     this.error.set(null);
     try {
-      await descargarBoletaPdf(d, this.qr());
+      await descargarBoletaPdf(d, this.qr(), this.voucher());
     } catch {
       this.error.set('No se pudo generar el PDF. Intente de nuevo.');
     } finally {
@@ -205,6 +221,16 @@ export class ComprobantePago {
       this.cargado.set(await this.pagos.comprobante(id));
     } catch (e) {
       this.error.set(mensajeDeError(e));
+    }
+  }
+
+  private async cargarVoucher(id: Uuid | null): Promise<void> {
+    this.voucher.set(null);
+    if (!id) return;
+    try {
+      this.voucher.set(await this.transferencias.voucher(id));
+    } catch {
+      // Sin voucher a la vista (p. ej. el cliente que pagó con QR): la boleta sale igual
     }
   }
 

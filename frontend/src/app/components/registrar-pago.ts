@@ -6,6 +6,7 @@ import { TEXTO_MEDIO_PAGO } from '../core/boleta';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
 import { CobrosService } from '../services/cobros.service';
 import { PrestamosService } from '../services/prestamos.service';
+import { RegistrarTransferencia } from './registrar-transferencia';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
 import { ComprobantePago } from './comprobante-pago';
@@ -34,7 +35,7 @@ export interface PagoRegistrado {
  */
 @Component({
   selector: 'app-registrar-pago',
-  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago],
+  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago, RegistrarTransferencia],
   template: `
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
@@ -61,7 +62,7 @@ export interface PagoRegistrado {
                   <td class="px-3 py-2">{{ c.numero }}</td>
                   <td class="px-3 py-2">{{ c.fecha_vencimiento | fecha }}</td>
                   <td class="px-3 py-2">
-                    {{ c.estado === 'VENCIDA' ? 'Vencida (' + c.dias_atraso + ' días)' : 'Pendiente' }}
+                    {{ c.estado === 'VENCIDA' ? 'Vencida (' + c.dias_atraso + (c.dias_atraso === 1 ? ' día)' : ' días)') : 'Pendiente' }}
                     @if (c.mora_congelada_hasta && c.estado === 'VENCIDA') {
                       <span class="block text-xs text-slate-500">Mora congelada hasta {{ c.mora_congelada_hasta | fecha }}</span>
                     }
@@ -101,12 +102,14 @@ export interface PagoRegistrado {
         </fieldset>
 
         <div class="grid gap-4 sm:grid-cols-2">
+          @if (!modoTransferencia()) {
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Monto (S/)</span>
             <input id="inp-monto-pago" type="number" min="0.01" step="0.01" inputmode="decimal"
               [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION' && !conVoucher()" (input)="cambiarMonto($event)"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm read-only:bg-slate-50" />
           </label>
+          }
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Medio de pago</span>
             <select id="sel-medio-pago" [value]="medio()" (change)="cambiarMedio($event)" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
@@ -117,7 +120,7 @@ export interface PagoRegistrado {
             </select>
           </label>
         </div>
-        @if (medio() === 'YAPE' || medio() === 'TRANSFERENCIA') {
+        @if (medio() === 'YAPE') {
           <div class="space-y-3 rounded-xl border border-vino-200 bg-vino-50/40 p-4">
             <label class="flex items-start gap-2 text-sm font-medium text-slate-800">
               <input id="chk-voucher" type="checkbox" class="mt-0.5" [checked]="conVoucher()" (change)="alternarVoucher($event)" />
@@ -149,6 +152,15 @@ export interface PagoRegistrado {
             }
           </div>
         }
+        @if (medio() === 'TRANSFERENCIA' && tarjetaDisponible()) {
+          <div class="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Forma de la transferencia">
+            <label class="flex items-center gap-2"><input type="radio" name="forma-transf" [checked]="formaTransferencia() === 'VOUCHER'" (change)="formaTransferencia.set('VOUCHER')" /> Ya transfirió o depositó (registrar voucher)</label>
+            <label class="flex items-center gap-2"><input type="radio" name="forma-transf" [checked]="formaTransferencia() === 'TARJETA'" (change)="formaTransferencia.set('TARJETA')" /> Cobrar con tarjeta ahora (QR)</label>
+          </div>
+        }
+        @if (modoTransferencia()) {
+          <app-registrar-transferencia [prestamoId]="prestamoId()" [montoSugerido]="exigible()" />
+        } @else {
         @if (motivoInvalido(); as motivo) {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
         }
@@ -161,13 +173,14 @@ export interface PagoRegistrado {
               {{ medio() === 'YAPE' ? 'Cobrar con QR de Yape' : 'Cobrar con tarjeta (QR)' }}
             </button>
           }
-          @if (medio() !== 'YAPE' || !qrObligatorio()) {
+          @if ((medio() !== 'YAPE' && medio() !== 'TRANSFERENCIA') || (medio() === 'YAPE' && !qrObligatorio())) {
             <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
               class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50"
               [class]="conQr() ? 'ml-2 !bg-white !text-slate-700 border border-slate-300 hover:!bg-slate-50' : ''">
               {{ guardando() ? 'Registrando…' : conVoucher() ? 'Registrar pago con voucher' : conQr() ? 'Registrar sin QR (manual)' : 'Registrar pago' }}
             </button>
           }
+        }
         }
           }
         }
@@ -220,8 +233,11 @@ export class RegistrarPago {
   protected readonly medioQr = computed<'YAPE' | 'TRANSFERENCIA'>(() => (this.medio() === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'YAPE'));
   /** Hay cobro con QR para el medio elegido: Yape (script 13) o tarjeta (script 14). */
   protected readonly conQr = computed(() =>
-    !this.conVoucher() && this.medio() === 'YAPE' ? this.qrDisponible() : this.medio() === 'TRANSFERENCIA' && this.tarjetaDisponible(),
+    !this.conVoucher() && this.medio() === 'YAPE' ? this.qrDisponible() : this.medio() === 'TRANSFERENCIA' && this.tarjetaDisponible() && this.formaTransferencia() === 'TARJETA',
   );
+  /** Transferencia: ya la hizo el cliente por su cuenta; se registra con su voucher y queda pendiente. */
+  protected readonly formaTransferencia = signal<'VOUCHER' | 'TARJETA'>('VOUCHER');
+  protected readonly modoTransferencia = computed(() => this.medio() === 'TRANSFERENCIA' && this.formaTransferencia() === 'VOUCHER');
   protected readonly montoNumero = computed(() => Number(this.monto()));
 
   protected readonly pendientes = computed(() =>
