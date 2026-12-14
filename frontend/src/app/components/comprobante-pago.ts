@@ -1,12 +1,15 @@
 import { Component, computed, effect, ElementRef, inject, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import QRCode from 'qrcode';
-import { AVISO_DEMO, documentoBoleta } from '../core/boleta';
+import { AVISO_DEMO, DocumentoBoleta, documentoBoleta } from '../core/boleta';
 import { descargarBoletaPdf } from '../core/boleta-pdf';
 import { Comprobante, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PagosService } from '../services/pagos.service';
 import { ArchivoVoucher, TransferenciasService } from '../services/transferencias.service';
 import { Aviso } from './aviso';
+
+/** Pasado este tiempo se deja de esperar y se ofrece reintentar. */
+const ESPERA_MAXIMA_MS = 20_000;
 
 /**
  * Requisito 4.2: comprobante con formato de boleta de venta electrónica (demostración), para imprimir o descargar.
@@ -45,7 +48,7 @@ import { Aviso } from './aviso';
     }
   `,
   template: `
-    <app-aviso [mensaje]="error()" />
+    <app-aviso [mensaje]="falla()" />
     @if (documento(); as d) {
       <article #hoja class="comprobante-impresion space-y-3 rounded-md border border-slate-300 bg-white p-4 text-xs text-slate-900">
         @if (d.emisor; as e) {
@@ -147,6 +150,17 @@ import { Aviso } from './aviso';
           Imprimir
         </button>
       </div>
+    } @else if (!falla()) {
+      <div class="flex min-h-48 flex-col items-center justify-center gap-3" role="status">
+        <span class="h-10 w-10 animate-spin rounded-full border-4 border-vino-200 border-t-vino-700" aria-hidden="true"></span>
+        <p class="text-sm text-slate-600">Cargando comprobante…</p>
+      </div>
+    } @else if (pagoId(); as id) {
+      <div class="mt-3 flex justify-end">
+        <button type="button" (click)="cargar(id)" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          Reintentar
+        </button>
+      </div>
     }
   `,
 })
@@ -159,10 +173,18 @@ export class ComprobantePago {
   readonly datos = input<Comprobante | null>(null);
 
   private readonly cargado = signal<Comprobante | null>(null);
-  protected readonly documento = computed(() => {
+  /** La boleta armada o el motivo por el que no se pudo: un dato inesperado no debe dejar la pantalla en blanco. */
+  private readonly armado = computed<{ documento: DocumentoBoleta | null; falla: string | null }>(() => {
     const c = this.datos() ?? this.cargado();
-    return c ? documentoBoleta(c) : null;
+    if (!c) return { documento: null, falla: null };
+    try {
+      return { documento: documentoBoleta(c), falla: null };
+    } catch (e) {
+      return { documento: null, falla: `No se pudo armar el comprobante: ${mensajeDeError(e)}` };
+    }
   });
+  protected readonly documento = computed(() => this.armado().documento);
+  protected readonly falla = computed(() => this.error() ?? this.armado().falla);
   protected readonly qr = signal<string | null>(null);
   /** Voucher de la transferencia que originó el pago, si la hubo. */
   protected readonly voucher = signal<ArchivoVoucher | null>(null);
@@ -215,12 +237,21 @@ export class ComprobantePago {
     window.print();
   }
 
-  private async cargar(id: Uuid): Promise<void> {
+  protected async cargar(id: Uuid): Promise<void> {
     this.error.set(null);
+    this.cargado.set(null);
+    let limite: ReturnType<typeof setTimeout> | undefined;
     try {
-      this.cargado.set(await this.pagos.comprobante(id));
+      const espera = new Promise<never>((_, rechazar) => {
+        limite = setTimeout(() => rechazar(new Error('El comprobante está tardando demasiado. Revise su conexión y reintente.')), ESPERA_MAXIMA_MS);
+      });
+      const comprobante = await Promise.race([this.pagos.comprobante(id), espera]);
+      if (!comprobante) throw new Error('La base de datos no devolvió el comprobante de este pago.');
+      this.cargado.set(comprobante);
     } catch (e) {
       this.error.set(mensajeDeError(e));
+    } finally {
+      clearTimeout(limite);
     }
   }
 
