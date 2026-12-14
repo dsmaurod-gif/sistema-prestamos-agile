@@ -25,8 +25,8 @@ Todos los parámetros van **con nombre** y con el prefijo `p_`.
 4. Roles:
    | Rol | Puede |
    |---|---|
-   | `ASESOR_SEDE` | Asesor de una sucursal (uno por sede). Opera clientes, préstamos y pagos. En `/inicio` ve **solo su sede** (sin selector de sede) |
-   | `ASESOR_GENERAL` | Lo mismo, y en `/inicio` puede ver la cartera de **otra sede o de todas**, con los colores de la sede elegida |
+   | `ASESOR_SEDE` | Asesor de una sucursal (uno por sede). Opera clientes, préstamos y pagos. En `/inicio` arranca en su sede y puede cambiar el filtro de sede |
+   | `ASESOR_GENERAL` | Lo mismo, pero en `/inicio` arranca en **todas las sedes** |
    | `ADMIN` | Lo mismo que el asesor general y además el modo demostración (fecha simulada) |
 5. Permisos en Supabase: sin sesión (`anon`) no se lee ni se ejecuta nada. Con sesión (`authenticated`) se **leen** las tablas; toda **escritura** pasa por las funciones `SECURITY DEFINER`, que validan las reglas.
 

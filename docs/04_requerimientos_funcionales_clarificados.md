@@ -130,7 +130,7 @@ Cada registro visible en las tablas de la pantalla principal debe mostrar un ind
 
 Puntos que la especificación no definía, confirmados por el equipo:
 
-1. **Roles y sedes:** El `ASESOR_SEDE` (un asesor por sucursal) ve en `/inicio` solo su sede; el `ASESOR_GENERAL` y el `ADMIN` pueden elegir cualquier sede o "Todas las sedes" y ven los colores de vencimiento de la sede elegida. Cualquier usuario consulta y cobra préstamos de cualquier sede desde `/prestamos` (punto 1.4). La restricción de `/inicio` se valida en la base de datos.
+1. **Roles y sedes:** Todos los roles pueden elegir cualquier sede o "Todas las sedes" en `/inicio` (con los colores de vencimiento de la sede elegida); el `ASESOR_SEDE` (un asesor por sucursal) arranca en su sede y el `ASESOR_GENERAL` y el `ADMIN` en todas. Cualquier usuario consulta y cobra préstamos de cualquier sede desde `/prestamos` (punto 1.4). La restricción de `/inicio` se valida en la base de datos.
 2. **Bloque del mes:** se evalúa por préstamo. Un préstamo sin cuotas vencidas cuya próxima cuota vence este mes aparece aunque su cliente esté `MOROSO` por otro préstamo.
 3. **Préstamos con fecha pasada:** las cuotas que ya vencieron al registrarlo quedan `VENCIDA` y cobran mora desde el día siguiente a su vencimiento.
 4. **Base de la mora:** 1% diario simple (no compuesto) sobre lo que falta pagar de la cuota (capital + interés).

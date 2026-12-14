@@ -135,10 +135,14 @@ describe('navegación por mes', () => {
 });
 
 describe('sede del usuario', () => {
-  it('un trabajador solo ve su sede', async () => {
-    await expect(cartera('Trujillo', 'ASESOR_SEDE', 'p_todas => true')).rejects.toThrow(/Solo el asesor general/);
-    const piura = await valor(db, `select id from sedes where ciudad = 'Piura'`);
-    await expect(cartera('Trujillo', 'ASESOR_SEDE', `p_sede => ${piura}`)).rejects.toThrow(/Solo el asesor general/);
+  it('el asesor de sede ve por defecto su sede y también puede pedir otra o todas, con sus colores', async () => {
+    const trujillo = await prestamoCon('2026-05-18');
+    const piura = await prestamoCon('2026-05-21', { ciudad: 'Piura' }); // vence 20/06: verde
+    const idPiura = await valor(db, `select id from sedes where ciudad = 'Piura'`);
+    expect(fila(await cartera('Trujillo', 'ASESOR_SEDE'), piura.id)).toBeUndefined();
+    expect(fila(await cartera('Trujillo', 'ASESOR_SEDE', `p_sede => ${idPiura}`), piura.id)).toMatchObject({ color: 'VERDE' });
+    const todas = await cartera('Trujillo', 'ASESOR_SEDE', 'p_todas => true');
+    expect(fila(todas, piura.id) && fila(todas, trujillo.id)).toBeTruthy();
   });
 
   it('el asesor ve por defecto su sede y puede pedir otra o todas', async () => {

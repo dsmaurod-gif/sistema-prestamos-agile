@@ -146,22 +146,20 @@ function nombreDelMes(fecha: string): string {
             </div>
           </div>
 
-          @if (puedeVerTodasLasSedes()) {
-            <div>
-              <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
-              <select
-                id="sel-filtro-sede"
-                [value]="sedeFiltro()"
-                (change)="cambiarSedeFiltro($event)"
-                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
-              >
-                <option value="" [selected]="sedeFiltro() === ''">Todas las sedes</option>
-                @for (sede of sedes(); track sede.id) {
-                  <option [value]="sede.id" [selected]="sedeFiltro() === '' + sede.id">{{ sede.nombre }}</option>
-                }
-              </select>
-            </div>
-          }
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
+            <select
+              id="sel-filtro-sede"
+              [value]="sedeFiltro()"
+              (change)="cambiarSedeFiltro($event)"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
+            >
+              <option value="" [selected]="sedeFiltro() === ''">Todas las sedes</option>
+              @for (sede of sedes(); track sede.id) {
+                <option [value]="sede.id" [selected]="sedeFiltro() === '' + sede.id">{{ sede.nombre }}</option>
+              }
+            </select>
+          </div>
 
           <div>
             <span class="block text-sm font-medium text-slate-700">Mes</span>
@@ -221,7 +219,7 @@ function nombreDelMes(fecha: string): string {
                 <thead class="sticky top-0 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_var(--color-slate-200)]">
                   <tr>
                     <th scope="col" class="px-5 py-3 font-medium">Cliente</th>
-                    @if (puedeVerTodasLasSedes()) {
+                    @if (!sedeFiltro()) {
                       <th scope="col" class="px-3 py-3 font-medium">Sede</th>
                     }
                     <th scope="col" class="px-3 py-3 text-right font-medium">Monto</th>
@@ -238,7 +236,7 @@ function nombreDelMes(fecha: string): string {
                         <p class="font-medium text-slate-900">{{ prestamo.nombres }} {{ prestamo.apellidos }}</p>
                         <p class="text-xs text-slate-500">DNI {{ prestamo.dni }}</p>
                       </td>
-                      @if (puedeVerTodasLasSedes()) {
+                      @if (!sedeFiltro()) {
                         <td class="whitespace-nowrap px-3 py-2.5 text-slate-700">{{ prestamo.sede }}</td>
                       }
                       <td class="whitespace-nowrap px-3 py-2.5 text-right font-medium text-slate-900">{{ fmtMonto(prestamo.monto) }}</td>
@@ -271,7 +269,7 @@ export class Inicio implements OnInit {
   private readonly prestamos = inject(PrestamosService);
 
   // ── Cartera operativa (vigentes del mes + morosos): define qué se ve sin filtros y el color ──
-  /** El asesor general y el administrador ven todas las sedes y cambian el filtro; el asesor de sede solo la suya. */
+  /** Todos pueden cambiar de sede; el asesor general y el administrador parten de todas las sedes, el asesor de sede de la suya. */
   protected readonly puedeVerTodasLasSedes = this.auth.puedeVerTodasLasSedes;
   protected readonly sedes = signal<Sede[]>([]);
   protected readonly datosCartera = signal<FilaCartera[]>([]);
@@ -364,14 +362,13 @@ export class Inicio implements OnInit {
     this.cargandoCartera.set(true);
     this.error.set(null);
     try {
-      const puedeOtrasSedes = this.puedeVerTodasLasSedes();
       const sede = this.sedeFiltro();
       const todas = !sede;
       const mes = this.mes() || null;
-      const clave = `${todas || !puedeOtrasSedes ? '' : sede}|${mes}`;
+      const clave = `${sede}|${mes}`;
       if (clave !== this.claveCartera) this.datosCartera.set([]);
       const datos = await this.prestamos.cartera(
-        puedeOtrasSedes ? { p_sede: todas ? null : Number(sede), p_todas: todas, p_mes: mes } : { p_mes: mes },
+        { p_sede: todas ? null : Number(sede), p_todas: todas, p_mes: mes },
       );
       // Si mientras tanto se pidió otro mes, esta respuesta ya está vieja: se descarta.
       if (numero === this.consultaCartera) {
