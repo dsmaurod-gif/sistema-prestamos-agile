@@ -48,10 +48,29 @@ Cuando('elijo en el inicio el estado {string}', async ({ page }, estado) => {
   await page.getByRole('group', { name: 'Estado del préstamo' }).getByRole('button', { name: estado }).click();
 });
 
-Cuando('paso al mes siguiente', async ({ page }) => {
-  await page.locator('#btn-mes-siguiente').click();
+const MES = { Ene: 1, Feb: 2, Mar: 3, Abr: 4, May: 5, Jun: 6, Jul: 7, Ago: 8, Set: 9, Oct: 10, Nov: 11, Dic: 12 };
+
+Cuando('abro el calendario de meses', async ({ page }) => {
+  await page.locator('#btn-selector-mes').click();
+  await expect(page.getByRole('dialog', { name: 'Elegir mes' })).toBeVisible();
 });
 
-Cuando('paso al mes anterior', async ({ page }) => {
-  await page.locator('#btn-mes-anterior').click();
+Cuando('elijo el año {int} en el calendario', async ({ page }, anio) => {
+  await page.locator('#btn-elegir-anio').click();
+  await page.locator(`#anio-${anio}`).click();
+});
+
+Cuando('elijo el mes {string} en el calendario', async ({ page }, mes) => {
+  await page.locator(`#mes-${MES[mes]}`).click();
+  await expect(page.getByRole('dialog', { name: 'Elegir mes' })).toBeHidden();
+});
+
+Entonces('el mes {string} está deshabilitado en el calendario', async ({ page }, mes) => {
+  await expect(page.locator(`#mes-${MES[mes]}`)).toBeDisabled();
+});
+
+Entonces('el año {int} no está disponible en el calendario', async ({ page }, anio) => {
+  await page.locator('#btn-elegir-anio').click();
+  await expect(page.locator(`#anio-${anio}`)).toHaveCount(0);
+  await page.locator('#btn-elegir-anio').click();
 });
