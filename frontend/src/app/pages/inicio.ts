@@ -93,10 +93,11 @@ function nombreDelMes(fecha: string): string {
   host: { class: 'block' },
   imports: [Aviso, RouterLink, Icono, RegistrarPago, SelectorMes],
   template: `
+    <!-- Con el cobro abierto se suelta el alto fijo: el formulario empuja la tabla hacia abajo en vez de aplastarla. -->
     <div
       class="flex flex-col gap-6"
-      [style.height.px]="alto()"
-      [style.margin-bottom.px]="alto() ? -24 : null"
+      [style.height.px]="altoFijo()"
+      [style.margin-bottom.px]="altoFijo() ? -24 : null"
     >
       <!-- ══ Cabecera ══ -->
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -218,7 +219,11 @@ function nombreDelMes(fecha: string): string {
               }
             </div>
           } @else {
-            <div class="min-h-64 max-h-[calc(100vh-15rem)] overflow-auto scroll-fino lg:max-h-none lg:min-h-0 lg:flex-1" [class.opacity-60]="cargando()">
+            <div
+              class="min-h-64 overflow-auto scroll-fino"
+              [class]="cobrando() ? 'max-h-[calc(100vh-10rem)]' : 'max-h-[calc(100vh-15rem)] lg:max-h-none lg:min-h-0 lg:flex-1'"
+              [class.opacity-60]="cargando()"
+            >
               <table class="min-w-full text-sm">
                 <thead class="sticky top-0 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_var(--color-slate-200)]">
                   <tr>
@@ -336,6 +341,8 @@ export class Inicio implements OnInit {
   // ── Alto de la pantalla: en escritorio la página ocupa justo el alto de la ventana y solo la tabla hace scroll ──
   /** Alto (px) del contenido en pantallas anchas; null = alto natural (celular y tableta). */
   protected readonly alto = signal<number | null>(null);
+  /** Mientras se cobra, la página toma su alto natural (scroll normal) para que la tabla quede debajo del formulario. */
+  protected readonly altoFijo = computed(() => (this.cobrando() ? null : this.alto()));
 
   constructor() {
     const destruccion = inject(DestroyRef);
