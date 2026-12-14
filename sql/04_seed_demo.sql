@@ -12,7 +12,7 @@ returns uuid language plpgsql as $$
 declare v_t trabajadores%rowtype; v_id uuid;
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
-   where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
+   where s.ciudad = p_ciudad and t.rol = 'ASESOR_SEDE';
   insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, sede_registro_id, creado_por)
   values (p_dni, date '2035-12-31', p_nombres, p_apellidos, '999000111', v_t.sede_id, v_t.id)
   returning id into v_id;
@@ -26,7 +26,7 @@ returns uuid language plpgsql as $$
 declare v_t trabajadores%rowtype; v_id uuid; v_f date := fn_fecha_hoy() - p_dias_atras;
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
-   where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
+   where s.ciudad = p_ciudad and t.rol = 'ASESOR_SEDE';
   insert into prestamos (cliente_id, sede_id, trabajador_id, monto, plazo_meses, tea, fecha_desembolso)
   values (p_cliente, v_t.sede_id, v_t.id, p_monto, p_plazo, fn_param_num('tea'), v_f)
   returning id into v_id;

@@ -1,6 +1,6 @@
 # Sistema de Gestión de Préstamos (MVP) — Agile Development
 
-Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo usan trabajadores, asesores y administradores.
+Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo usan un administrador, un asesor general (todas las sedes) y un asesor por cada sede.
 
 **Stack:** Angular 22 + Tailwind CSS 4 (frontend) · Supabase: PostgreSQL con las reglas de negocio en funciones PL/pgSQL, expuestas por PostgREST, y Supabase Auth.
 
@@ -31,7 +31,7 @@ Sistema web para las 5 sedes (Chimbote, Trujillo, Chiclayo, Piura, Tumbes). Lo u
 ## Base de datos (Supabase)
 
 En una base nueva, ejecutar en el SQL Editor: `01_schema.sql`, `02_funciones.sql`, `03_seed_base.sql`, opcionalmente `04_seed_demo.sql` (datos de ejemplo) y, tras crear los usuarios en Authentication, `05_vincular_auth.sql`.
-Usuarios previstos: `trabajador.<ciudad>@prestamos.demo`, `asesor@prestamos.demo` y `admin@prestamos.demo`.
+Usuarios previstos: `trabajador.<ciudad>@prestamos.demo` (asesor de cada sede), `asesor@prestamos.demo` (asesor general) y `admin@prestamos.demo`.
 
 > **Base ya desplegada con la v1.3** (bitácora, RUC, sin tabla `pagos`): ejecutar una vez `06_migrar_desde_v1_3.sql`, luego `02_funciones.sql` y, tras crear el usuario del asesor, `05_vincular_auth.sql`. Conserva clientes, préstamos y cuotas.
 
@@ -106,3 +106,5 @@ npx supabase stop               # al terminar
 | `CONTRIBUTING.md` | Flujo de ramas, commits y PR |
 
 > **Cuota fija (14/12/2026):** las cuotas de un préstamo son todas iguales (sistema francés; 5,000 a 6 meses = 6 cuotas de ≈ S/ 898.98; la última absorbe los céntimos de redondeo). Una base ya desplegada ejecuta `sql/23_cuota_fija.sql`: solo afecta a los préstamos nuevos, los ya otorgados conservan su cronograma. Para regenerar los datos de la presentación, volver a ejecutar `17_seed_presentacion.sql`.
+
+> **Roles (14/12/2026):** `ADMIN`, `ASESOR_GENERAL` (todas las sedes) y `ASESOR_SEDE` (uno por sucursal; antes `TRABAJADOR`/`ASESOR`). Una base ya desplegada ejecuta `sql/25_roles_asesores.sql` una vez (no cambia correos ni contraseñas). El asesor de sede ya no tiene selector de sede en `/inicio`; el asesor general y el administrador ven los colores de cualquier sede que elijan.

@@ -115,7 +115,7 @@ describe('el registro exige la verificación (IA activa)', () => {
 
     const v2 = await verificar({ ref: 'OP-9100', archivo: jpg('d') });
     expect(v2.veredicto).toBe('VERIFICADO');
-    await sesion(db, 'Trujillo', 'ASESOR');
+    await sesion(db, 'Trujillo', 'ASESOR_GENERAL');
     await expect(registrar({ ref: 'OP-9100', archivo: jpg('d') })).rejects.toThrow(/Verifique el voucher antes de registrar/);
   });
 

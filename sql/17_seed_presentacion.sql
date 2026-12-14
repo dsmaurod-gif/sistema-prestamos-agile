@@ -52,7 +52,7 @@ declare
   v_monto numeric := nullif(e->>'m', '')::numeric;
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
-   where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
+   where s.ciudad = p_ciudad and t.rol = 'ASESOR_SEDE';
   if v_t.auth_user_id is null then
     raise exception 'El trabajador de % no está vinculado a Auth: ejecute antes 05_vincular_auth.sql.', p_ciudad;
   end if;
@@ -79,7 +79,7 @@ declare
   v_f date := coalesce(p_desembolso, date '2026-12-14' + p_prox - 30 * (p_pagadas + 1));
 begin
   select t.* into v_t from trabajadores t join sedes s on s.id = t.sede_id
-   where s.ciudad = p_ciudad and t.rol = 'TRABAJADOR';
+   where s.ciudad = p_ciudad and t.rol = 'ASESOR_SEDE';
   select id into v_cli from clientes where dni = p_dni;
   if v_cli is null then
     insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, sede_registro_id, creado_por)

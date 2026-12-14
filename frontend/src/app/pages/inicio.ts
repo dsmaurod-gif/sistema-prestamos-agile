@@ -146,20 +146,22 @@ function nombreDelMes(fecha: string): string {
             </div>
           </div>
 
-          <div>
-            <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
-            <select
-              id="sel-filtro-sede"
-              [value]="sedeFiltro()"
-              (change)="cambiarSedeFiltro($event)"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
-            >
-              <option value="" [selected]="sedeFiltro() === ''">Todas las sedes</option>
-              @for (sede of sedes(); track sede.id) {
-                <option [value]="sede.id" [selected]="sedeFiltro() === '' + sede.id">{{ sede.nombre }}</option>
-              }
-            </select>
-          </div>
+          @if (puedeVerTodasLasSedes()) {
+            <div>
+              <label class="block text-sm font-medium text-slate-700" for="sel-filtro-sede">Sede</label>
+              <select
+                id="sel-filtro-sede"
+                [value]="sedeFiltro()"
+                (change)="cambiarSedeFiltro($event)"
+                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-vino-500 focus:ring-4 focus:ring-vino-100"
+              >
+                <option value="" [selected]="sedeFiltro() === ''">Todas las sedes</option>
+                @for (sede of sedes(); track sede.id) {
+                  <option [value]="sede.id" [selected]="sedeFiltro() === '' + sede.id">{{ sede.nombre }}</option>
+                }
+              </select>
+            </div>
+          }
 
           <div>
             <span class="block text-sm font-medium text-slate-700">Mes</span>
@@ -269,10 +271,8 @@ export class Inicio implements OnInit {
   private readonly prestamos = inject(PrestamosService);
 
   // ── Cartera operativa (vigentes del mes + morosos): define qué se ve sin filtros y el color ──
-  protected readonly esAsesor = this.auth.esAsesor;
-  protected readonly esAdmin = this.auth.esAdmin;
-  /** ASESOR o ADMIN pueden ver todas las sedes y cambiar el filtro. */
-  protected readonly puedeVerTodasLasSedes = computed(() => this.esAsesor() || this.esAdmin());
+  /** El asesor general y el administrador ven todas las sedes y cambian el filtro; el asesor de sede solo la suya. */
+  protected readonly puedeVerTodasLasSedes = this.auth.puedeVerTodasLasSedes;
   protected readonly sedes = signal<Sede[]>([]);
   protected readonly datosCartera = signal<FilaCartera[]>([]);
   protected readonly hoy = signal('');
@@ -301,7 +301,7 @@ export class Inicio implements OnInit {
   protected readonly prestamosLista = signal<PrestamoHistorial[]>([]);
   protected readonly estadoFiltro = signal<FiltroEstado>('');
   /** Sede para la tabla y la cartera: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
-  private readonly sedeInicial = this.auth.esAsesor() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  private readonly sedeInicial = this.auth.puedeVerTodasLasSedes() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
   protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly estados: { valor: FiltroEstado; texto: string }[] = [
     { valor: 'PAGADO', texto: 'Pagados' },
@@ -309,12 +309,8 @@ export class Inicio implements OnInit {
   ];
   protected readonly cargandoTabla = signal(false);
   protected readonly cargando = computed(() => this.cargandoTabla() || this.cargandoCartera());
-  /** Hay una búsqueda en curso: estado (pagados/judiciales) u otra sede (si no es asesor). */
-  protected readonly filtroActivo = computed(
-    () =>
-      !!this.estadoFiltro() ||
-      (!this.esAsesor() && this.sedeFiltro() !== this.sedeInicial),
-  );
+  /** Hay una búsqueda en curso por estado (pagados/judiciales). Cambiar de sede no cambia el tipo de lista: sigue siendo la cartera de esa sede. */
+  protected readonly filtroActivo = computed(() => !!this.estadoFiltro());
   /** Sin búsqueda: solo la cartera operativa (vigentes del mes + morosos). */
   protected readonly modoCartera = computed(() => !this.filtroActivo());
   private readonly colorPorPrestamo = computed(
@@ -332,6 +328,9 @@ export class Inicio implements OnInit {
   protected readonly limite = LIMITE_LISTADO;
   private consulta = 0;
   private consultaCartera = 0;
+  /** Filtros con los que se cargó lo que hay en pantalla: si cambian, lo anterior se borra para no mostrar filas que no corresponden. */
+  private claveLista = '';
+  private claveCartera = '';
 
   async ngOnInit(): Promise<void> {
     try {
@@ -365,15 +364,20 @@ export class Inicio implements OnInit {
     this.cargandoCartera.set(true);
     this.error.set(null);
     try {
-      const puedeOtrasSedes = this.esAsesor();
+      const puedeOtrasSedes = this.puedeVerTodasLasSedes();
       const sede = this.sedeFiltro();
       const todas = !sede;
       const mes = this.mes() || null;
+      const clave = `${todas || !puedeOtrasSedes ? '' : sede}|${mes}`;
+      if (clave !== this.claveCartera) this.datosCartera.set([]);
       const datos = await this.prestamos.cartera(
         puedeOtrasSedes ? { p_sede: todas ? null : Number(sede), p_todas: todas, p_mes: mes } : { p_mes: mes },
       );
       // Si mientras tanto se pidió otro mes, esta respuesta ya está vieja: se descarta.
-      if (numero === this.consultaCartera) this.datosCartera.set(datos);
+      if (numero === this.consultaCartera) {
+        this.datosCartera.set(datos);
+        this.claveCartera = clave;
+      }
     } catch (e) {
       if (numero !== this.consultaCartera) return;
       this.datosCartera.set([]);
@@ -392,6 +396,9 @@ export class Inicio implements OnInit {
     try {
       const sede = this.sedeFiltro();
       const estado = this.estadoFiltro();
+      // Al cambiar de estado, sede o mes se vacía la lista: así no se ve un instante la lista anterior con la etiqueta nueva.
+      const clave = `${estado}|${sede}|${estado === 'PAGADO' ? this.mes() || this.hoy() : ''}`;
+      if (clave !== this.claveLista) this.prestamosLista.set([]);
       let filas = await this.prestamos.buscar({
         // Pagados no es el estado del préstamo sino "la cuota del mes está pagada": se filtra abajo.
         p_estado: estado === 'JUDICIAL' ? 'JUDICIAL' : null,
@@ -406,7 +413,10 @@ export class Inicio implements OnInit {
         filas = filas.filter((f) => ids.has(f.id) && f.estado !== 'MOROSO');
       }
       // Judiciales: todos los clientes en cobranza judicial, sin importar el mes (ya filtrados por p_estado).
-      if (numero === this.consulta) this.prestamosLista.set(filas);
+      if (numero === this.consulta) {
+        this.prestamosLista.set(filas);
+        this.claveLista = clave;
+      }
     } catch (error) {
       if (numero !== this.consulta) return;
       this.prestamosLista.set([]);

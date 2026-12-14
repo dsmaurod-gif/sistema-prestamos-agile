@@ -6,7 +6,7 @@
 -- =====================================================================
 update trabajadores
    set nombre = regexp_replace(nombre, '^Trabajador ', 'Asesor ')
- where rol = 'TRABAJADOR'
+ where rol = 'ASESOR_SEDE'
    and nombre like 'Trabajador %';
 
 -- Comprobación: deben verse Asesor Chiclayo, Asesor Chimbote, Asesor Piura, Asesor Trujillo, Asesor Tumbes

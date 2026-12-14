@@ -1,4 +1,4 @@
-import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
+import { Component, HostListener, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { ContratoPrestamo } from '../components/contrato-prestamo';
@@ -339,8 +339,8 @@ export class Prestamos implements OnInit {
   private readonly clientesService = inject(ClientesService);
   private readonly prestamosService = inject(PrestamosService);
 
-  /** ASESOR o ADMIN pueden ver todas las sedes y cambiar el filtro. */
-  protected readonly puedeVerTodasLasSedes = computed(() => this.auth.esAsesor() || this.auth.esAdmin());
+  /** Todos consultan préstamos de cualquier sede desde /prestamos (requisito 1.4); cada uno parte de su sede, salvo el asesor general y el administrador, que parten de todas. */
+  protected readonly puedeVerTodasLasSedes = this.auth.puedeVerTodasLasSedes;
 
   protected readonly prestamos = signal<PrestamoHistorial[]>([]);
   protected readonly sedes = signal<Sede[]>([]);
@@ -350,7 +350,7 @@ export class Prestamos implements OnInit {
   protected readonly busquedaCliente = signal('');
   protected readonly estadoFiltro = signal<FiltroEstado>('');
   /** Sede: '' = todas, '1' = sede 1, etc. Siempre string para el <select>. */
-  private readonly sedeInicial = this.auth.esAsesor() || this.auth.esAdmin() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
+  private readonly sedeInicial = this.auth.puedeVerTodasLasSedes() ? '' : String(this.auth.trabajador()?.sede_id ?? '');
   protected readonly sedeFiltro = signal<string>(this.sedeInicial);
   protected readonly tipoFecha = signal<TipoFecha>('DESEMBOLSO');
   protected readonly desde = signal('');
@@ -384,12 +384,17 @@ export class Prestamos implements OnInit {
     }
   }
 
+  /** Filtros de la lista que hay en pantalla: si cambian, la lista anterior se borra mientras carga la nueva. */
+  private claveLista = '';
+
   protected async cargarPrestamos(): Promise<void> {
     const numero = ++this.consulta;
     this.cargando.set(true);
     this.error.set(null);
     try {
       const sede = this.sedeFiltro();
+      const clave = JSON.stringify([this.clienteFiltro()?.id, this.estadoFiltro(), sede, this.tipoFecha(), this.desde(), this.hasta()]);
+      if (clave !== this.claveLista) this.prestamos.set([]);
       const filas = await this.prestamosService.buscar({
         p_cliente: this.clienteFiltro()?.id ?? null,
         p_estado: this.estadoFiltro() || null,
@@ -399,7 +404,10 @@ export class Prestamos implements OnInit {
         p_hasta: this.hasta() || null,
         p_limite: LIMITE_LISTADO,
       });
-      if (numero === this.consulta) this.prestamos.set(filas);
+      if (numero === this.consulta) {
+        this.prestamos.set(filas);
+        this.claveLista = clave;
+      }
     } catch (error) {
       if (numero !== this.consulta) return;
       this.prestamos.set([]);
