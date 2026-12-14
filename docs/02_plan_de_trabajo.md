@@ -30,7 +30,7 @@ Documento de referencia: `03_entregable_requerimientos_hu_ca.md` (IDs RN-, RF-, 
 - **Liberación de cupo (P1 resuelta):** el profesor dijo «el préstamo debe pagarse completamente antes de proceder con algún nuevo que pueda rebasar el límite». Se aplica `liberacion_cupo = AL_CANCELAR`.
 - **RUC:** se implementa un selector "DNI / RUC" al registrar. El cliente se sigue identificando por DNI; con RUC se consulta SUNAT (Edge Function `consultar-ruc`), solo se acepta ACTIVO y HABIDO, y se exige el DNI del titular. *Diseño por defecto, por confirmar con el profesor.*
 - **Alcance Sprint 1:** se mantienen HU-09 (contrato imprimible), HU-16 (auditoría visible, incluye evaluar) y HU-17 (reporte por sede). HU-09 y HU-17 pasan a Must. Pagos (HU-18 a HU-22) pasan al Sprint 2.
-- **Método de cuota por defecto:** CAPITAL_CONSTANTE (5,000 a 6 meses → primera cuota 943.85) y mora COMPUESTA; ambos siguen *por confirmar con el profesor*.
+- **Método de cuota por defecto:** CUOTA_FIJA (5,000 a 6 meses → 6 cuotas de ≈ 898.98; decidido el 14/12/2026: las cuotas deben ser iguales cada mes) y mora COMPUESTA; ambos siguen *por confirmar con el profesor*.
 - **Base de datos:** nuevo script `sql/08_ajustes_v1_3.sql`; escenarios demo y pruebas ajustados (`04b`, `05b`).
 
 ---
@@ -173,7 +173,7 @@ Las respuestas ya recibidas están incorporadas en la documentación (SUP-01, 05
 | # | Pregunta | Ejemplo para que elija | Por defecto hoy |
 |---|---|---|---|
 | P1 | **Liberación del cupo.** *Resuelta (v1.3):* el profesor respondió «el préstamo debe pagarse completamente antes de proceder con algún nuevo que pueda rebasar el límite». | Se aplica **B)**: el cupo solo se libera al cancelar el préstamo completo. El caso de su chat (10,000 a 2 años, 5,000 amortizados al año) queda para contrastar con él: *por confirmar* | **AL_CANCELAR** |
-| P2 | **Cuotas.** "Interés compuesto" ya lo aplicamos (TEA 30%). ¿Las cuotas son iguales cada mes, o el capital es igual y baja la cuota? | 5,000 a 6 meses: A) 6 cuotas de ≈ 898.98. B) 943.85, 925.44 … 851.75. | B (CAPITAL_CONSTANTE, primera cuota 943.85) · *por confirmar* |
+| P2 | **Cuotas.** "Interés compuesto" ya lo aplicamos (TEA 30%). ¿Las cuotas son iguales cada mes, o el capital es igual y baja la cuota? | 5,000 a 6 meses: A) 6 cuotas de ≈ 898.98. B) 943.85, 925.44 … 851.75. | A (CUOTA_FIJA, ≈ 898.98) · decidido el 14/12/2026 |
 | P3 | **Mora del 1% diario "del monto acumulado".** ¿Se capitaliza cada día o es 1% fijo de la cuota por día? | Cuota de 1,000 con 10 días de atraso: A) compuesta: 104.62. B) simple: 100.00. A 470 días de atraso, una cuota de 1,000 sube a ≈ 107,000 con A. | A |
 | P4 | **Consulta de DNI y RUC.** ¿Basta con validar el nombre por RENIEC y escribir la fecha de caducidad que figura en el DNI físico? Con RUC: ¿basta consultar SUNAT y exigir ACTIVO/HABIDO más el DNI del titular? | — | Sí (*por confirmar* el detalle del RUC) |
 

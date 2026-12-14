@@ -361,9 +361,16 @@ export class RegistrarPago {
     }
   }
 
+  /** Cierra el aviso y lleva al comprobante; si aún se está cargando, espera (hasta 5 s) a que aparezca. */
   protected verComprobante(): void {
     this.confirmacion.set(null);
-    document.getElementById('comprobante-registrado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    let intentos = 0;
+    const ir = (): void => {
+      const caja = document.getElementById('comprobante-registrado');
+      if (caja && caja.offsetHeight > 40) caja.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else if (++intentos < 50) setTimeout(ir, 100);
+    };
+    setTimeout(ir);
   }
 
   protected alternarVoucher(evento: Event): void {

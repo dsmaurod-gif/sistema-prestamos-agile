@@ -100,3 +100,5 @@ npx supabase stop               # al terminar
 | `docs/02_plan_de_trabajo.md` | Reparto y calendario del equipo |
 | `docs/CONTRATO_API.md` | Funciones de la base de datos y cómo llamarlas |
 | `CONTRIBUTING.md` | Flujo de ramas, commits y PR |
+
+> **Cuota fija (14/12/2026):** las cuotas de un préstamo son todas iguales (sistema francés; 5,000 a 6 meses = 6 cuotas de ≈ S/ 898.98; la última absorbe los céntimos de redondeo). Una base ya desplegada ejecuta `sql/21_cuota_fija.sql`: solo afecta a los préstamos nuevos, los ya otorgados conservan su cronograma. Para regenerar los datos de la presentación, volver a ejecutar `17_seed_presentacion.sql`.
