@@ -35,6 +35,7 @@ const deps = () => ({
     if (funcion === 'fn_cobro_obtener') return [trabajador];
     if (funcion === 'fn_cobro_asociar_pago') return null;
     if (funcion === 'fn_cobro_registrar') return 'pago-1';
+    if (funcion === 'fn_cobro_registrar_servidor') return 'pago-1';
     throw new Error('rpc inesperada ' + funcion);
   },
 });
@@ -45,7 +46,8 @@ beforeEach(() => {
   publico = { id: COBRO_ID, numero: 7, monto: '100.50', estado: 'PENDIENTE', mp_payment_id: null };
   trabajador = { id: COBRO_ID, monto: '100.50', estado: 'PENDIENTE', vence_en: '2030-01-01', pago_id: null, mp_payment_id: null };
   mp = {
-    pagos: {},
+    // El pago que el cliente acaba de hacer (id 99), tal como lo devuelve Mercado Pago al consultarlo
+    pagos: { 99: { id: 99, status: 'approved', transaction_amount: 100.5, external_reference: COBRO_ID, payment_method_id: 'yape' } },
     token: async () => ({ ok: true, status: 200, json: async () => ({ id: 'token-yape' }) }),
     pago: async (r) => r({ id: 99, status: 'approved', status_detail: 'accredited' }, 201),
   };
@@ -68,6 +70,44 @@ describe('pagarCobro (página del cliente)', () => {
     expect(pago).toMatchObject({ transaction_amount: 100.5, payment_method_id: 'yape', external_reference: COBRO_ID, installments: 1 });
     const asociar = rpcs.find((x) => x.funcion === 'fn_cobro_asociar_pago');
     expect(asociar.args).toEqual({ p_token: TOKEN, p_secreto: SECRETO, p_mp_payment_id: '99' });
+  });
+
+  it('registra el pago apenas Mercado Pago lo aprueba, sin esperar a la pantalla del asesor', async () => {
+    const r = await pagarCobro(ENTRADA, deps());
+    expect(r.estado).toBe('APROBADO');
+    const registro = rpcs.find((x) => x.funcion === 'fn_cobro_registrar_servidor');
+    expect(registro.args).toEqual({ p_token: TOKEN, p_secreto: SECRETO, p_mp_payment_id: '99', p_mp_monto: 100.5 });
+    // Se confirmó con Mercado Pago (no con la respuesta del navegador) antes de registrar
+    expect(llamadas.some((l) => l.url.endsWith('/v1/payments/99'))).toBe(true);
+  });
+
+  it('no registra si el pago aprobado no es de este cobro, de este monto o de Yape', async () => {
+    for (const extra of [{ external_reference: 'otro' }, { transaction_amount: 100.49 }, { payment_method_id: 'visa' }]) {
+      rpcs = [];
+      mp.pagos['99'] = { id: 99, status: 'approved', transaction_amount: 100.5, external_reference: COBRO_ID, payment_method_id: 'yape', ...extra };
+      expect((await pagarCobro(ENTRADA, deps())).estado).toBe('APROBADO'); // el cliente igual pagó
+      expect(rpcs.some((x) => x.funcion === 'fn_cobro_registrar_servidor')).toBe(false);
+    }
+  });
+
+  it('un pago en proceso o rechazado no se registra', async () => {
+    mp.pago = async (r) => r({ id: 99, status: 'in_process' }, 201);
+    mp.pagos['99'] = { id: 99, status: 'in_process' };
+    expect((await pagarCobro(ENTRADA, deps())).estado).toBe('EN_PROCESO');
+    mp.pago = async (r) => r({ id: 98, status: 'rejected', status_detail: 'cc_rejected_call_for_authorize' }, 201);
+    expect((await pagarCobro(ENTRADA, deps())).estado).toBe('RECHAZADO');
+    expect(rpcs.some((x) => x.funcion === 'fn_cobro_registrar_servidor')).toBe(false);
+  });
+
+  it('si el registro falla, el cliente igual ve su pago aprobado y el cobro queda pendiente para el asesor', async () => {
+    const d = deps();
+    const rpcOriginal = d.rpc;
+    d.rpc = async (f, a) => {
+      if (f === 'fn_cobro_registrar_servidor') throw new Error('base de datos caída');
+      return rpcOriginal(f, a);
+    };
+    const r = await pagarCobro(ENTRADA, d);
+    expect(r.estado).toBe('APROBADO');
   });
 
   it('un cobro vencido, cancelado, pagado o inexistente no se cobra', async () => {

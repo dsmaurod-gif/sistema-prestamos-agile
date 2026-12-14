@@ -83,7 +83,12 @@ Flujo: el trabajador crea un cobro con monto fijo → el QR lleva `/pagar/{token
 - `fn_cobro_cancelar(p_cobro)`. `fn_cobro_obtener`, `fn_cobro_asociar_pago` y `fn_cobro_registrar` las usan las Edge Functions (las dos últimas exigen el secreto compartido).
 - Edge Function `pagar-cobro` (pública): `{token, celular, otp, email}` → `{estado: APROBADO|RECHAZADO|EN_PROCESO, mensaje}`. El monto sale siempre de la base de datos.
 - Edge Function `estado-cobro` (sesión del trabajador): `{cobro}` → `{estado: PENDIENTE|REGISTRADO|CANCELADO|EXPIRADO, pago_id?, intento?, mensaje?}`. Confirma con Mercado Pago (aprobado, mismo cobro, método Yape, monto exacto) antes de registrar; es idempotente.
-- Parámetro `yape_requiere_cobro`: `NO` (por defecto) permite también el Yape manual; `SI` exige el QR.
+- Parámetro `yape_requiere_cobro`: `NO` (por defecto) permite también el Yape manual; `SI` exige el QR. La pantalla ya solo ofrece el QR para Yape; ponga `SI` para que la base de datos también lo exija.
+
+### Detalle del pago y registro automático (`sql/21_detalle_cobro.sql`)
+- `fn_detalle_pago(p_prestamo, p_monto)` → `{mora, interes, capital, cuotas: [{numero, completa, mora, interes, capital}]}`. Solo lectura y con sesión: reparte el monto como `fn_registrar_pago` (mora → interés → capital, la deuda más antigua primero) sin registrar nada. `completa` indica que el pago deja esa cuota pagada del todo. `null` si el monto no es mayor a 0.
+- `fn_crear_cobro` guarda ese detalle en `cobros.detalle` y lo devuelve (`detalle`); `fn_cobro_publico` también lo devuelve, así el asesor y el cliente ven la misma cifra. El pago real lo sigue repartiendo `fn_registrar_pago`.
+- `fn_cobro_registrar_servidor(p_token, p_secreto, p_mp_payment_id, p_mp_monto)` → id del pago. La llama `pagar-cobro` apenas Mercado Pago aprueba un pago de Yape (la función lo confirma antes con Mercado Pago: mismo cobro, método Yape, monto exacto). No exige la sesión del asesor: registra el pago a nombre del trabajador que creó el cobro, solo con el secreto compartido; es idempotente. Si falla, `pagar-cobro` no avisa error al cliente (ya pagó) y `estado-cobro` lo registra después.
 ### Boleta de demostración (`sql/15_boleta.sql`)
 - `fn_boleta(p_pago)` → lo de `fn_comprobante` más `boleta {razon_social, nombre_comercial, ruc, direccion, serie, igv_porcentaje, op_gravada, igv, op_inafecta, importe_total}`. El interés lleva el IGV incluido, la mora es inafecta y el capital no forma parte del importe total.
 - `fn_cobro_boleta(p_token)` → la misma boleta para quien pagó con QR (sin sesión), solo con el cobro `REGISTRADO` y durante 24 horas; si no, `null`.

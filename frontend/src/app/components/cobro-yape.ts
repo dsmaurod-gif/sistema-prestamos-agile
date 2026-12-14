@@ -5,6 +5,7 @@ import { MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { CobrosService } from '../services/cobros.service';
 import { Aviso } from './aviso';
+import { DetallePagoVista } from './detalle-pago';
 
 const INTERVALO_MS = 3000;
 
@@ -15,7 +16,7 @@ const INTERVALO_MS = 3000;
  */
 @Component({
   selector: 'app-cobro-yape',
-  imports: [Aviso, MontoPipe],
+  imports: [Aviso, MontoPipe, DetallePagoVista],
   template: `
     <section class="space-y-3 rounded-xl border border-vino-200 bg-vino-50/40 p-4" [attr.aria-label]="medio() === 'YAPE' ? 'Cobro con QR de Yape' : 'Cobro con tarjeta'">
       <app-aviso [mensaje]="error()" />
@@ -23,6 +24,7 @@ const INTERVALO_MS = 3000;
         <div class="flex flex-col items-center gap-2 text-center">
           <p class="text-sm text-slate-600">Cobro N° {{ c.numero }} · monto fijo</p>
           <p class="text-2xl font-semibold text-slate-900">{{ c.monto | monto }}</p>
+          <app-detalle-pago [detalle]="c.detalle" />
           @if (qr(); as imagen) {
             <img [src]="imagen" [alt]="medio() === 'YAPE' ? 'Código QR para pagar con Yape' : 'Código QR para pagar con tarjeta'" class="h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
           }

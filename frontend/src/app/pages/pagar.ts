@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angula
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Aviso } from '../components/aviso';
+import { DetallePagoVista } from '../components/detalle-pago';
 import { ComprobantePago } from '../components/comprobante-pago';
 import { CobroPublico, Comprobante, ResultadoPagoCobro } from '../core/contrato';
 import { FormularioTarjeta } from '../components/formulario-tarjeta';
@@ -15,7 +16,7 @@ const INTENTOS_BOLETA = 40;
 /** Página pública del QR: el cliente ve el monto fijo y paga con Yape (celular y código) o con su tarjeta. */
 @Component({
   selector: 'app-pagina-pagar',
-  imports: [FormsModule, Aviso, MontoPipe, FormularioTarjeta, ComprobantePago],
+  imports: [FormsModule, Aviso, MontoPipe, FormularioTarjeta, ComprobantePago, DetallePagoVista],
   template: `
     <main class="grid min-h-screen place-items-center bg-linear-to-br from-vino-900 via-vino-800 to-vino-950 px-4 py-8">
       <section class="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl" [attr.aria-label]="titulo()">
@@ -30,6 +31,7 @@ const INTENTOS_BOLETA = 40;
             <p id="monto-cobro" class="text-3xl font-semibold text-slate-900">{{ c.monto | monto }}</p>
             <p class="text-xs text-slate-500">Monto fijo: no se puede modificar.</p>
           </div>
+          <app-detalle-pago [detalle]="c.detalle" />
 
           @if (resultado(); as r) {
             <app-aviso [tipo]="r.estado === 'APROBADO' ? 'info' : 'advertencia'" [mensaje]="r.mensaje" />
