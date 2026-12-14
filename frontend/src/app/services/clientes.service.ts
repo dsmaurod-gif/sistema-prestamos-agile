@@ -1,10 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { resultado, rpc, SUPABASE } from '../core/supabase';
+import { funcion, resultado, rpc, SUPABASE } from '../core/supabase';
 import { sinTildes } from '../core/validaciones';
 import {
   Cliente,
   DeudaCliente,
   RegistrarClienteParams,
+  RespuestaConsultaDni,
+  RespuestaConsultaRuc,
   Uuid,
 } from '../core/contrato';
 
@@ -15,6 +17,16 @@ export class ClientesService {
   /** fn_registrar_cliente → id del cliente nuevo. */
   async registrar(datos: RegistrarClienteParams): Promise<Uuid> {
     return rpc(this.db, 'fn_registrar_cliente', datos);
+  }
+
+  /** Edge Function consultar-dni (RENIEC). Si el servicio no responde lanza un error: la pantalla ofrece el ingreso manual. */
+  async consultarDni(dni: string): Promise<RespuestaConsultaDni> {
+    return funcion<RespuestaConsultaDni>(this.db, 'consultar-dni', { dni });
+  }
+
+  /** Edge Function consultar-ruc (SUNAT). Solo se acepta un RUC ACTIVO y HABIDO (lo valida la pantalla). */
+  async consultarRuc(ruc: string): Promise<RespuestaConsultaRuc> {
+    return funcion<RespuestaConsultaRuc>(this.db, 'consultar-ruc', { ruc });
   }
 
   /** Busca por DNI exacto o por parte del nombre o apellido (máximo 20). */

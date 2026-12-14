@@ -50,3 +50,29 @@ Cuando('voy a {string}', async ({ page }, ruta) => {
 Cuando('pulso {string}', async ({ page }, texto) => {
   await page.getByRole('link', { name: texto }).or(page.getByRole('button', { name: texto })).first().click();
 });
+
+/**
+ * Registra un cliente por la pantalla. Las consultas a RENIEC/SUNAT se simulan (no hay Edge Functions en el entorno de prueba):
+ * `reniec` = la consulta responde con los nombres; `caido` = el servicio no responde y se ingresan a mano con confirmación.
+ */
+export async function registrarCliente(page, dni, nombres, apellidos, { servicio = 'caido' } = {}) {
+  await page.route('**/functions/v1/consultar-dni', (ruta) =>
+    servicio === 'reniec'
+      ? ruta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ existe: true, nombres: nombres.toUpperCase(), apellidos: apellidos.toUpperCase() }) })
+      : ruta.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Servicio de consulta de DNI no disponible' }) }),
+  );
+  await page.goto('/clientes');
+  await page.getByRole('button', { name: '+ Registrar' }).click();
+  await page.locator('#inp-dni').fill(dni);
+  await page.locator('#btn-consultar-dni').click();
+  if (servicio === 'caido') {
+    await page.locator('#aviso-dni').waitFor();
+    await page.locator('#inp-nombres').fill(nombres);
+    await page.locator('#inp-apellidos').fill(apellidos);
+    await page.locator('#chk-confirma-manual').check();
+  } else {
+    await page.locator('#aviso-verificado').waitFor();
+  }
+  await page.locator('#inp-caducidad').fill('2032-01-01');
+  await page.locator('#inp-telefono').fill('987654321');
+}

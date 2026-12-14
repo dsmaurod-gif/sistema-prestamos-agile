@@ -34,11 +34,8 @@ insert into trabajadores (sede_id, nombre, email, rol)
 select id, 'Asesor General', 'asesor@prestamos.demo', 'ASESOR_GENERAL' from sedes where ciudad = 'Trujillo'
 on conflict (email) do nothing;
 
--- Clientes: solo DNI, sin RUC ni verificación externa
+-- Clientes: solo DNI (se conservan nombre_verificado, ruc y razon_social)
 alter table clientes drop column if exists tipo_documento;
-alter table clientes drop column if exists nombre_verificado;
-alter table clientes drop column if exists ruc;
-alter table clientes drop column if exists razon_social;
 
 -- Préstamos: un solo método de cuota (capital constante)
 alter table prestamos drop column if exists metodo_cuota;

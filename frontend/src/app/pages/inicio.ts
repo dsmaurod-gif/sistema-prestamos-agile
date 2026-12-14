@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, HostListener, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { Icono } from '../components/icono';
@@ -89,9 +89,14 @@ function nombreDelMes(fecha: string): string {
  */
 @Component({
   selector: 'app-pagina-inicio',
+  host: { class: 'block' },
   imports: [Aviso, RouterLink, Icono, RegistrarPago],
   template: `
-    <div class="space-y-6">
+    <div
+      class="flex flex-col gap-6"
+      [style.height.px]="alto()"
+      [style.margin-bottom.px]="alto() ? -24 : null"
+    >
       <!-- ══ Cabecera ══ -->
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -119,7 +124,7 @@ function nombreDelMes(fecha: string): string {
       }
 
       <!-- ══ Filtros + Tabla de préstamos ══ -->
-      <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)]">
+      <div class="grid min-h-0 flex-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <!-- Filtros (derecha) -->
         <aside class="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1" aria-label="Filtros">
           <div class="flex items-center justify-between">
@@ -175,7 +180,7 @@ function nombreDelMes(fecha: string): string {
         </aside>
 
         <!-- Tabla (izquierda) -->
-        <section class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-start-1 lg:row-start-1">
+        <section class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-start-1 lg:row-start-1 lg:h-full">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
             <h2 class="flex items-center gap-2 font-semibold text-slate-900">
               <app-icono nombre="prestamos" class="h-5 w-5 text-vino-700" /> Préstamos
@@ -214,7 +219,7 @@ function nombreDelMes(fecha: string): string {
               }
             </div>
           } @else {
-            <div class="max-h-[calc(100vh-15rem)] min-h-64 overflow-auto scroll-fino" [class.opacity-60]="cargando()">
+            <div class="min-h-64 max-h-[calc(100vh-15rem)] overflow-auto scroll-fino lg:max-h-none lg:min-h-0 lg:flex-1" [class.opacity-60]="cargando()">
               <table class="min-w-full text-sm">
                 <thead class="sticky top-0 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_var(--color-slate-200)]">
                   <tr>
@@ -265,6 +270,7 @@ function nombreDelMes(fecha: string): string {
   `,
 })
 export class Inicio implements OnInit {
+  private readonly anfitrion = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly auth = inject(AuthService);
   private readonly prestamos = inject(PrestamosService);
 
@@ -329,6 +335,32 @@ export class Inicio implements OnInit {
   /** Filtros con los que se cargó lo que hay en pantalla: si cambian, lo anterior se borra para no mostrar filas que no corresponden. */
   private claveLista = '';
   private claveCartera = '';
+
+  // ── Alto de la pantalla: en escritorio la página ocupa justo el alto de la ventana y solo la tabla hace scroll ──
+  /** Alto (px) del contenido en pantallas anchas; null = alto natural (celular y tableta). */
+  protected readonly alto = signal<number | null>(null);
+
+  constructor() {
+    const destruccion = inject(DestroyRef);
+    afterNextRender(() => {
+      this.ajustarAlto();
+      // Avisos que aparecen o desaparecen arriba (fecha simulada, errores) mueven la tabla: se recalcula.
+      const observador = new ResizeObserver(() => this.ajustarAlto());
+      observador.observe(document.body);
+      destruccion.onDestroy(() => observador.disconnect());
+    });
+  }
+
+  @HostListener('window:resize')
+  protected ajustarAlto(): void {
+    if (!window.matchMedia('(min-width: 1024px)').matches) {
+      this.alto.set(null);
+      return;
+    }
+    const arriba = this.anfitrion.nativeElement.getBoundingClientRect().top + window.scrollY;
+    // 24 px de aire abajo; nunca menos de 28 rem para que la tabla siga siendo usable en ventanas muy bajas
+    this.alto.set(Math.max(448, Math.floor(window.innerHeight - arriba - 25)));
+  }
 
   async ngOnInit(): Promise<void> {
     try {

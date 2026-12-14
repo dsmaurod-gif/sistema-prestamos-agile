@@ -152,6 +152,11 @@ const CUOTA_ESTADO_ESTILO: Record<string, string> = {
               <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">Teléfono</dt><dd class="font-medium text-slate-900">{{ c.telefono }}</dd></div>
               <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">Dirección</dt><dd class="text-right font-medium text-slate-900">{{ c.direccion || '—' }}</dd></div>
               <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">Vence el DNI</dt><dd class="font-medium text-slate-900">{{ c.dni_caducidad | fecha }}</dd></div>
+              <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">Identidad</dt><dd id="txt-verificacion" class="text-right font-medium" [class]="c.nombre_verificado ? 'text-emerald-700' : 'text-amber-700'">{{ c.nombre_verificado ? 'Verificada en RENIEC' : 'Ingreso manual (no verificada)' }}</dd></div>
+              @if (c.ruc) {
+                <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">RUC</dt><dd class="font-mono font-medium text-slate-900">{{ c.ruc }}</dd></div>
+                <div class="flex justify-between gap-4 py-2.5"><dt class="text-slate-500">Razón social (SUNAT)</dt><dd class="text-right font-medium text-slate-900">{{ c.razon_social }}</dd></div>
+              }
             </dl>
           </section>
 

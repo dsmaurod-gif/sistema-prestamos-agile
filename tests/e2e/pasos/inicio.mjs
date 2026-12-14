@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Cuando, Dado, Entonces } from './comunes.mjs';
+import { Cuando, Dado, Entonces, registrarCliente } from './comunes.mjs';
 
 /** Fila de la tabla de préstamos de /inicio. El color del estado va en el atributo title del distintivo. */
 const fila = (page, texto) => page.getByRole('row').filter({ hasText: texto });
@@ -21,13 +21,7 @@ Entonces('en la tabla veo {string} con el estado {string}', async ({ page }, tex
 });
 
 Dado('que el cliente {string} tiene un préstamo desembolsado el {string}', async ({ page }, dni, fecha) => {
-  await page.goto('/clientes');
-  await page.getByRole('button', { name: '+ Registrar' }).click();
-  await page.locator('#inp-dni').fill(dni);
-  await page.locator('#inp-caducidad').fill('2032-01-01');
-  await page.locator('#inp-nombres').fill('Prueba');
-  await page.locator('#inp-apellidos').fill('Cartera Inicio');
-  await page.locator('#inp-telefono').fill('987654321');
+  await registrarCliente(page, dni, 'Prueba', 'Cartera Inicio');
   await page.getByRole('button', { name: 'Registrar cliente' }).click();
   await expect(page).toHaveURL(/\/clientes\/[0-9a-f-]{36}$/);
   await page.locator('#btn-nuevo-prestamo').click();

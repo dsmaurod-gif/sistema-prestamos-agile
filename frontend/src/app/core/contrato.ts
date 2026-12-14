@@ -19,7 +19,19 @@ export interface RegistrarClienteParams {
   p_telefono: string;
   p_direccion: string | null;
   p_dni_caducidad: FechaISO;
+  /** true = nombres y apellidos traídos de RENIEC (quedan bloqueados). */
+  p_verificado?: boolean;
+  p_ruc?: string | null;
+  p_razon_social?: string | null;
 }
+
+/** Edge Function consultar-dni (RENIEC). */
+export type RespuestaConsultaDni = { existe: true; nombres: string; apellidos: string } | { existe: false };
+
+/** Edge Function consultar-ruc (SUNAT). */
+export type RespuestaConsultaRuc =
+  | { existe: true; ruc: string; razon_social: string; estado: string; condicion: string }
+  | { existe: false };
 
 export interface EvaluarPrestamoParams {
   p_cliente: Uuid;
@@ -341,6 +353,10 @@ export interface Cliente {
   apellidos: string;
   telefono: string;
   direccion: string | null;
+  /** true = nombres y apellidos de RENIEC, bloqueados. */
+  nombre_verificado: boolean;
+  ruc: string | null;
+  razon_social: string | null;
   estado: EstadoCliente;
   fecha_moroso: FechaISO | null;
   fecha_extrajudicial: FechaISO | null;

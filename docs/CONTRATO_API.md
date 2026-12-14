@@ -33,7 +33,9 @@ Todos los parámetros van **con nombre** y con el prefijo `p_`.
 ## 2. Funciones (RPC)
 
 ### `fn_registrar_cliente` → `uuid`
-`p_dni` (8 dígitos), `p_nombres`, `p_apellidos` (se guardan en MAYÚSCULAS), `p_telefono` (7 a 15 dígitos), `p_direccion` (opcional), `p_dni_caducidad` (`'AAAA-MM-DD'`, no caducado). Errores: DNI mal formado, duplicado o no vigente.
+`p_dni` (8 dígitos), `p_nombres`, `p_apellidos` (se guardan en MAYÚSCULAS), `p_telefono` (7 a 15 dígitos), `p_direccion` (opcional), `p_dni_caducidad` (`'AAAA-MM-DD'`, no caducado). Opcionales: `p_verificado` (`true` = nombres traídos de RENIEC; el nombre y el DNI de un cliente verificado ya no se pueden modificar), `p_ruc` (11 dígitos, empieza con 10 o 20) y `p_razon_social` (obligatoria con el RUC, y solo con el RUC). Errores: DNI mal formado, duplicado o no vigente; RUC inválido.
+
+**Edge Functions de identidad** (secret `PERU_API_TOKEN`, proveedor decolecta): `consultar-dni` `{ dni }` → `{ existe, nombres, apellidos }` y `consultar-ruc` `{ ruc }` → `{ existe, ruc, razon_social, estado, condicion }`. Si el servicio no responde devuelven 502 y la pantalla ofrece el ingreso manual con confirmación (cliente no verificado). Solo se acepta un RUC ACTIVO y HABIDO.
 
 ### `fn_evaluar_prestamo` → `jsonb` (no crea nada)
 `p_cliente`, `p_monto`, `p_plazo` (meses), `p_fecha_desembolso` (opcional; **puede ser un día pasado**, nunca futuro; sin valor = fecha del sistema).
