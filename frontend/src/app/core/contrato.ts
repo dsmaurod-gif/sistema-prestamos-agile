@@ -203,6 +203,24 @@ export interface PrestamoHistorial {
 /** Medio de un cobro con QR: Yape, o tarjeta (se registra como Transferencia). */
 export type MedioCobro = 'YAPE' | 'TRANSFERENCIA';
 
+/** Lo que paga cada cuota que toca un pago (mora → interés → capital, la deuda más antigua primero). */
+export interface DetallePagoCuota {
+  numero: number;
+  /** true si el pago deja la cuota pagada por completo (con su mora). */
+  completa: boolean;
+  mora: number;
+  interes: number;
+  capital: number;
+}
+
+/** De qué se compone un pago antes de hacerlo (sql/21_detalle_cobro.sql); lo calcula la base de datos. */
+export interface DetallePago {
+  mora: number;
+  interes: number;
+  capital: number;
+  cuotas: DetallePagoCuota[];
+}
+
 /** Cobro recién creado: el QR lleva /pagar/{token}; el monto lo fijó el servidor. */
 export interface CobroCreado {
   id: Uuid;
@@ -210,6 +228,8 @@ export interface CobroCreado {
   token: string;
   monto: number;
   vence_en: string;
+  /** null en bases anteriores a sql/21. */
+  detalle?: DetallePago | null;
 }
 
 /** Lo que ve el cliente al abrir el QR (sin sesión). */
@@ -221,6 +241,8 @@ export interface CobroPublico {
   vence_en: string;
   mp_payment_id: string | null;
   medio: MedioCobro;
+  /** Lo que cubre este cobro; null en bases anteriores a sql/21. */
+  detalle?: DetallePago | null;
 }
 
 /** Respuesta de la Edge Function estado-cobro (la consulta la pantalla del trabajador). */
@@ -290,6 +312,8 @@ export interface FuncionesRpc {
   /** Lo que ve el cliente por el token del QR; sin sesión. */
   fn_cobro_publico: { params: { p_token: string }; respuesta: CobroPublico[] };
   fn_cobro_cancelar: { params: { p_cobro: Uuid }; respuesta: null };
+  /** Cómo se repartiría un monto entre mora, interés y capital (solo lectura; sql/21_detalle_cobro.sql). */
+  fn_detalle_pago: { params: { p_prestamo: Uuid; p_monto: number }; respuesta: DetallePago | null };
 }
 
 // ---------- Tablas (solo lectura, salvo parametros en modo demo) ----------

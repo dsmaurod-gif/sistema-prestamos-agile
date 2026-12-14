@@ -9,6 +9,7 @@ export interface PagoMP {
   transaction_amount?: number;
   external_reference?: string;
   payment_method_id?: string;
+  payment_type_id?: string;
 }
 
 const API = 'https://api.mercadopago.com';

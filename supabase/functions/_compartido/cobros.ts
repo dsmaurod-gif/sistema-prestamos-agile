@@ -10,6 +10,7 @@ import {
   type Fetch,
   mensajeRechazo,
   obtenerPago,
+  type PagoMP,
 } from './mercadopago.ts';
 
 export type Rpc = (funcion: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -45,6 +46,15 @@ interface CobroPublico {
 }
 
 export type Medio = 'YAPE' | 'TRANSFERENCIA';
+
+/** ¿El pago aprobado de Mercado Pago es de ESTE cobro, por el monto exacto y del medio correcto? */
+function pagoCoincide(cobro: { id: string; monto: number | string; medio?: Medio }, pago: PagoMP): boolean {
+  const medioOk =
+    (cobro.medio ?? 'YAPE') === 'YAPE'
+      ? pago.payment_method_id === 'yape'
+      : pago.payment_type_id === 'credit_card' || pago.payment_type_id === 'debit_card';
+  return pago.external_reference === cobro.id && medioOk && centimos(pago.transaction_amount ?? 0) === centimos(cobro.monto);
+}
 
 const MENSAJE_ESTADO: Record<string, string> = {
   EXPIRADO: 'El cobro venció. Pida al trabajador que genere uno nuevo.',
@@ -92,6 +102,26 @@ function resultadoDelPago(pago: { status: string; status_detail?: string }, medi
   return { estado: 'RECHAZADO', mensaje: mensajeRechazo(pago.status_detail, medio) };
 }
 
+/**
+ * Un pago de Yape aprobado se registra aquí mismo, sin esperar a la pantalla del asesor (puede haberla cerrado). Se confirma
+ * con Mercado Pago, no con lo que dice el navegador. Si algo falla, el cliente ya pagó: no se le dice que falló; el cobro
+ * queda pendiente y la pantalla del asesor (estado-cobro) lo registra con las mismas comprobaciones.
+ */
+async function registrarAprobado(token: string, cobro: CobroPublico, mpId: string, d: Dependencias): Promise<void> {
+  try {
+    const pago = await obtenerPago(d.fetch, d.accessToken, mpId);
+    if (pago.status !== 'approved' || !pagoCoincide(cobro, pago)) return;
+    await d.rpc('fn_cobro_registrar_servidor', {
+      p_token: token,
+      p_secreto: d.secreto,
+      p_mp_payment_id: mpId,
+      p_mp_monto: Number(pago.transaction_amount),
+    });
+  } catch (e) {
+    console.error('No se pudo registrar el cobro aprobado desde pagar-cobro:', e instanceof Error ? e.message : String(e));
+  }
+}
+
 /** Lo que hace la página del cliente: paga el cobro con su celular y el código de la app Yape. */
 export async function pagarCobro(
   entrada: { token?: unknown; celular?: unknown; otp?: unknown; email?: unknown },
@@ -114,6 +144,7 @@ export async function pagarCobro(
     email,
   });
   await d.rpc('fn_cobro_asociar_pago', { p_token: token, p_secreto: d.secreto, p_mp_payment_id: String(pago.id) });
+  if (pago.status === 'approved') await registrarAprobado(token, cobro, String(pago.id), d);
   return resultadoDelPago(pago, 'YAPE');
 }
 
@@ -221,15 +252,7 @@ export async function estadoCobro(entrada: { cobro?: unknown }, d: Dependencias)
   if (cobro.mp_payment_id) {
     const pago = await obtenerPago(d.fetch, d.accessToken, cobro.mp_payment_id);
     if (pago.status === 'approved') {
-      const medioOk =
-        (cobro.medio ?? 'YAPE') === 'YAPE'
-          ? pago.payment_method_id === 'yape'
-          : pago.payment_type_id === 'credit_card' || pago.payment_type_id === 'debit_card';
-      const coincide =
-        pago.external_reference === cobro.id &&
-        medioOk &&
-        centimos(pago.transaction_amount ?? 0) === centimos(cobro.monto);
-      if (!coincide) throw new ErrorCobro('El pago aprobado no coincide con el cobro. No se registró.', 409);
+      if (!pagoCoincide(cobro, pago)) throw new ErrorCobro('El pago aprobado no coincide con el cobro. No se registró.', 409);
       const pagoId = (await d.rpc('fn_cobro_registrar', {
         p_cobro: cobro.id,
         p_secreto: d.secreto,

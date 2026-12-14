@@ -1,27 +1,18 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { CuotaCalculada, MedioPago, Uuid } from '../core/contrato';
+import { CuotaCalculada, DetallePago, MedioPago, Uuid } from '../core/contrato';
 import { FechaPipe, MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
 import { TEXTO_MEDIO_PAGO } from '../core/boleta';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
 import { CobrosService } from '../services/cobros.service';
-import { PrestamosService } from '../services/prestamos.service';
 import { RegistrarTransferencia, TransferenciaRegistrada } from './registrar-transferencia';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
+import { DetallePagoVista } from './detalle-pago';
 import { ComprobantePago } from './comprobante-pago';
 import { ConfirmacionPago } from './confirmacion-pago';
 
 type Modalidad = 'EXIGIBLE' | 'CANCELAR' | 'AMORTIZACION';
-
-/** Días hacia atrás que admite el voucher (parámetro dias_max_voucher, 7 por defecto). */
-const DIAS_MAX_VOUCHER = 7;
-
-/** 'AAAA-MM-DD' ± n días, sin depender de la zona horaria del navegador. */
-function sumarDias(fecha: string, dias: number): string {
-  const [a, m, d] = fecha.split('-').map(Number);
-  return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
-}
 
 export interface PagoRegistrado {
   prestamoId: Uuid;
@@ -35,7 +26,7 @@ export interface PagoRegistrado {
  */
 @Component({
   selector: 'app-registrar-pago',
-  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago, RegistrarTransferencia],
+  imports: [Aviso, MontoPipe, FechaPipe, ComprobantePago, CobroYape, ConfirmacionPago, RegistrarTransferencia, DetallePagoVista],
   template: `
     <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-label="Registrar pago">
       <h3 class="text-lg font-semibold text-slate-900">Registrar pago</h3>
@@ -106,7 +97,7 @@ export interface PagoRegistrado {
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Monto (S/)</span>
             <input id="inp-monto-pago" type="number" min="0.01" step="0.01" inputmode="decimal"
-              [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION' && !conVoucher()" (input)="cambiarMonto($event)"
+              [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION'" (input)="cambiarMonto($event)"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm read-only:bg-slate-50" />
           </label>
           }
@@ -120,44 +111,6 @@ export interface PagoRegistrado {
             </select>
           </label>
         </div>
-        @if (medio() === 'YAPE') {
-          <div class="space-y-3 rounded-xl border border-vino-200 bg-vino-50/40 p-4">
-            <label class="flex items-start gap-2 text-sm font-medium text-slate-800">
-              <input id="chk-voucher" type="checkbox" class="mt-0.5" [checked]="conVoucher()" (change)="alternarVoucher($event)" />
-              <span>
-                El cliente pagó antes y presenta su voucher
-                <span class="block text-xs font-normal text-slate-600">
-                  Por ejemplo, la cuota vencía un domingo y transfirió ese día. La mora se calcula hasta la fecha del voucher.
-                </span>
-              </span>
-            </label>
-            @if (conVoucher()) {
-              <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block">
-                  <span class="text-sm font-medium text-slate-700">Fecha del voucher</span>
-                  <input id="inp-fecha-voucher" type="date" [value]="fechaVoucher()" [min]="fechaMinimaVoucher()" [max]="hoy()"
-                    (input)="fechaVoucher.set($any($event.target).value)"
-                    class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
-                </label>
-                <label class="block">
-                  <span class="text-sm font-medium text-slate-700">N.° de operación del voucher</span>
-                  <input id="inp-ref-voucher" type="text" maxlength="40" placeholder="Ej. 00123456" [value]="referencia()"
-                    (input)="referencia.set($any($event.target).value)"
-                    class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
-                </label>
-              </div>
-              @if (sugerenciaVoucher(); as texto) {
-                <p class="text-xs text-slate-600">{{ texto }}</p>
-              }
-            }
-          </div>
-        }
-        @if (medio() === 'TRANSFERENCIA' && tarjetaDisponible()) {
-          <div class="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Forma de la transferencia">
-            <label class="flex items-center gap-2"><input type="radio" name="forma-transf" [checked]="formaTransferencia() === 'VOUCHER'" (change)="formaTransferencia.set('VOUCHER')" /> Ya transfirió o depositó (registrar voucher)</label>
-            <label class="flex items-center gap-2"><input type="radio" name="forma-transf" [checked]="formaTransferencia() === 'TARJETA'" (change)="formaTransferencia.set('TARJETA')" /> Cobrar con tarjeta ahora (QR)</label>
-          </div>
-        }
         @if (modoTransferencia()) {
           <app-registrar-transferencia [prestamoId]="prestamoId()" [montoSugerido]="exigible()" (registrado)="transferenciaRegistrada($event)" />
         } @else {
@@ -165,19 +118,24 @@ export interface PagoRegistrado {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
         }
         @if (cobrandoQr()) {
-          <app-cobro-yape [prestamoId]="prestamoId()" [monto]="montoNumero()" [medio]="medioQr()" (registrado)="cobroRegistrado($event)" (cerrado)="cobrandoQr.set(false)" />
+          <app-cobro-yape [prestamoId]="prestamoId()" [monto]="montoNumero()" (registrado)="cobroRegistrado($event)" (cerrado)="cobrandoQr.set(false)" />
         } @else {
-          @if (conQr()) {
-            <button type="button" id="btn-cobrar-qr" (click)="cobrandoQr.set(true)" [disabled]="!!motivoInvalido()"
-              class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
-              {{ medio() === 'YAPE' ? 'Cobrar con QR de Yape' : 'Cobrar con tarjeta (QR)' }}
-            </button>
-          }
-          @if ((medio() !== 'YAPE' && medio() !== 'TRANSFERENCIA') || (medio() === 'YAPE' && !qrObligatorio())) {
+          @if (medio() === 'YAPE') {
+            @if (desglose(); as d) {
+              <app-detalle-pago [detalle]="d" />
+            }
+            @if (qrDisponible()) {
+              <button type="button" id="btn-cobrar-qr" (click)="cobrandoQr.set(true)" [disabled]="!!motivoInvalido()"
+                class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
+                Cobrar con QR de Yape
+              </button>
+            } @else {
+              <p class="text-sm text-amber-700">El cobro con QR de Yape no está disponible: falta ejecutar sql/13_cobros_yape.sql en la base de datos.</p>
+            }
+          } @else {
             <button type="button" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
-              class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50"
-              [class]="conQr() ? 'ml-2 !bg-white !text-slate-700 border border-slate-300 hover:!bg-slate-50' : ''">
-              {{ guardando() ? 'Registrando…' : conVoucher() ? 'Registrar pago con voucher' : conQr() ? 'Registrar sin QR (manual)' : 'Registrar pago' }}
+              class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {{ guardando() ? 'Registrando…' : 'Registrar pago' }}
             </button>
           }
         }
@@ -194,7 +152,6 @@ export interface PagoRegistrado {
 export class RegistrarPago {
   private readonly pagos = inject(PagosService);
   private readonly cobros = inject(CobrosService);
-  private readonly prestamos = inject(PrestamosService);
 
   readonly prestamoId = input.required<Uuid>();
   readonly pagado = output<PagoRegistrado>();
@@ -214,30 +171,12 @@ export class RegistrarPago {
   protected readonly cobrandoQr = signal(false);
   /** Ventana de confirmación del último pago registrado (el mismo aviso para todos los medios). */
   protected readonly confirmacion = signal<{ monto: number; medio: MedioPago; detalle: string | null } | null>(null);
-  /** Pago hecho antes (Yape o transferencia) que el cliente demuestra con su voucher. */
-  protected readonly conVoucher = signal(false);
-  protected readonly fechaVoucher = signal('');
-  protected readonly referencia = signal('');
-  protected readonly hoy = signal('');
-  protected readonly fechaMinimaVoucher = computed(() => (this.hoy() ? sumarDias(this.hoy(), -DIAS_MAX_VOUCHER) : ''));
-  protected readonly sugerenciaVoucher = computed(() => {
-    const vencida = this.vencidas()[0];
-    const base = vencida ?? this.pendientes()[0];
-    if (!base) return null;
-    return `Cuota N.° ${base.numero} sin mora: ${base.saldo_cuota.toFixed(2)} (vence el ${base.fecha_vencimiento.split('-').reverse().join('/')}). Ingrese el monto que figura en el voucher.`;
-  });
   protected readonly qrDisponible = signal(false);
-  protected readonly qrObligatorio = signal(false);
-  protected readonly tarjetaDisponible = signal(false);
-  /** Medio del cobro con QR: Yape, o tarjeta cuando el medio elegido es Transferencia. */
-  protected readonly medioQr = computed<'YAPE' | 'TRANSFERENCIA'>(() => (this.medio() === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'YAPE'));
-  /** Hay cobro con QR para el medio elegido: Yape (script 13) o tarjeta (script 14). */
-  protected readonly conQr = computed(() =>
-    !this.conVoucher() && this.medio() === 'YAPE' ? this.qrDisponible() : this.medio() === 'TRANSFERENCIA' && this.tarjetaDisponible() && this.formaTransferencia() === 'TARJETA',
-  );
   /** Transferencia: ya la hizo el cliente por su cuenta; se registra con su voucher y el pago queda hecho de inmediato. */
-  protected readonly formaTransferencia = signal<'VOUCHER' | 'TARJETA'>('VOUCHER');
-  protected readonly modoTransferencia = computed(() => this.medio() === 'TRANSFERENCIA' && this.formaTransferencia() === 'VOUCHER');
+  protected readonly modoTransferencia = computed(() => this.medio() === 'TRANSFERENCIA');
+  /** De qué se compone el pago con Yape (mora, interés y capital), calculado por la base de datos con la regla de fn_registrar_pago. */
+  protected readonly desglose = signal<DetallePago | null>(null);
+  private versionDesglose = 0;
   protected readonly montoNumero = computed(() => Number(this.monto()));
 
   protected readonly pendientes = computed(() =>
@@ -257,7 +196,6 @@ export class RegistrarPago {
   });
   protected readonly totalPendiente = computed(() => sumarMontos(this.pendientes().map((c) => c.total_pendiente)));
   protected readonly monto = computed(() => {
-    if (this.conVoucher()) return this.montoAmortizacion();
     switch (this.modalidad()) {
       case 'EXIGIBLE':
         return this.exigible().toFixed(2);
@@ -272,32 +210,18 @@ export class RegistrarPago {
     if (!this.monto() || !(monto > 0)) return 'Ingrese un monto mayor a 0.';
     // Se valida el texto, no `monto * 100`: en coma flotante 566.31 * 100 da 56630.99999999999 y rechazaba montos válidos.
     if (!/^\d+(\.\d{1,2})?$/.test(this.monto().trim())) return 'El monto admite como máximo 2 decimales.';
-    if (!this.conVoucher() && this.modalidad() === 'AMORTIZACION' && monto >= this.exigible())
+    if (this.modalidad() === 'AMORTIZACION' && monto >= this.exigible())
       return 'Una amortización debe ser menor que lo exigible; para cubrirlo elija pago total.';
     if (!this.medio()) return 'Seleccione el medio de pago.';
-    if (this.conVoucher()) {
-      const f = this.fechaVoucher();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return 'Ingrese la fecha del voucher.';
-      if (this.hoy() && f > this.hoy()) return 'La fecha del voucher no puede ser futura.';
-      if (this.fechaMinimaVoucher() && f < this.fechaMinimaVoucher()) return `El voucher no puede tener más de ${DIAS_MAX_VOUCHER} días.`;
-      if (this.referencia().trim().length < 4) return 'Ingrese el número de operación del voucher.';
-    }
     return null;
   });
 
   constructor() {
     effect(() => void this.cargar(this.prestamoId()));
-    void this.prestamos
-      .fechaSistema()
-      .then((f) => this.hoy.set(f))
-      .catch(() => undefined);
+    effect(() => void this.cargarDesglose(this.prestamoId(), this.medio(), this.motivoInvalido() ? null : Number(this.monto())));
     void this.cobros
       .configuracion()
-      .then((c) => {
-        this.qrDisponible.set(c.disponible);
-        this.qrObligatorio.set(c.obligatorio);
-        this.tarjetaDisponible.set(c.tarjeta);
-      })
+      .then((c) => this.qrDisponible.set(c.disponible))
       .catch(() => undefined);
   }
 
@@ -348,9 +272,8 @@ export class RegistrarPago {
         p_prestamo: this.prestamoId(),
         p_monto: Number(this.monto()),
         p_medio: medio,
-        ...(this.conVoucher() ? { p_fecha_operacion: this.fechaVoucher(), p_referencia: this.referencia().trim() } : {}),
       });
-      this.confirmacion.set({ monto: Number(this.monto()), medio, detalle: this.detalleVoucher() });
+      this.confirmacion.set({ monto: Number(this.monto()), medio, detalle: null });
       this.pagoId.set(pagoId);
       this.cuotas.set(await this.pagos.cuotas(this.prestamoId()));
       this.pagado.emit({ prestamoId: this.prestamoId(), pagoId });
@@ -366,28 +289,28 @@ export class RegistrarPago {
     document.getElementById('comprobante-registrado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  protected alternarVoucher(evento: Event): void {
-    const activo = (evento.target as HTMLInputElement).checked;
-    this.conVoucher.set(activo);
-    if (activo && !this.fechaVoucher()) this.fechaVoucher.set(this.vencidas()[0]?.fecha_vencimiento ?? this.hoy());
-  }
-
-  private detalleVoucher(): string | null {
-    if (!this.conVoucher()) return null;
-    const [a, m, d] = this.fechaVoucher().split('-');
-    return `Voucher del ${d}/${m}/${a} · Operación ${this.referencia().trim()}`;
-  }
-
   protected nuevoPago(): void {
-    this.conVoucher.set(false);
-    this.fechaVoucher.set('');
-    this.referencia.set('');
     this.confirmacion.set(null);
     this.cobrandoQr.set(false);
     this.pagoId.set(null);
     this.modalidad.set('EXIGIBLE');
     this.montoAmortizacion.set('');
     this.medio.set('');
+  }
+
+  /** Desglose del pago con Yape; descarta respuestas viejas si el monto o el medio cambiaron mientras llegaban. */
+  private async cargarDesglose(prestamo: Uuid, medio: MedioPago | '', monto: number | null): Promise<void> {
+    const version = ++this.versionDesglose;
+    if (medio !== 'YAPE' || monto === null) {
+      this.desglose.set(null);
+      return;
+    }
+    try {
+      const detalle = await this.pagos.detalle(prestamo, monto);
+      if (version === this.versionDesglose) this.desglose.set(detalle);
+    } catch {
+      if (version === this.versionDesglose) this.desglose.set(null);
+    }
   }
 
   private async cargar(id: Uuid): Promise<void> {

@@ -6,17 +6,17 @@ Característica: Registro de pagos y comprobante
     Dado que los datos de ejemplo están cargados con fecha del sistema "2026-06-10"
     Y que inicié sesión como "trabajador.trujillo@prestamos.demo"
 
-  Escenario: Amortización parcial de una deuda atrasada con Yape
+  Escenario: Amortización parcial de una deuda atrasada en efectivo
     Cuando abro el detalle del préstamo del cliente "70000006"
     Y elijo la operación "Amortización parcial"
     Y ingreso el monto "20"
-    Y elijo el medio de pago "Yape"
+    Y elijo el medio de pago "Efectivo"
     Y registro el pago
-    Entonces veo la ventana de confirmación del pago con el medio "Yape"
+    Entonces veo la ventana de confirmación del pago con el medio "Efectivo"
     Cuando acepto la confirmación del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y veo el texto "Amortización"
-    Y veo el texto "Yape"
+    Y veo el texto "Efectivo"
     Y veo el texto "Asesor Trujillo"
     Y veo el texto "70000006"
     Y veo el texto "Saldo pendiente"

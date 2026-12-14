@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { resultado, rpc, SUPABASE } from '../core/supabase';
-import { Comprobante, CuotaCalculada, PagoHistorial, RegistrarPagoParams, Uuid } from '../core/contrato';
+import { Comprobante, CuotaCalculada, DetallePago, PagoHistorial, RegistrarPagoParams, Uuid } from '../core/contrato';
 
 @Injectable({ providedIn: 'root' })
 export class PagosService {
@@ -9,6 +9,11 @@ export class PagosService {
   /** Cuotas con mora y total pendiente a la fecha del sistema. */
   async cuotas(prestamo: Uuid): Promise<CuotaCalculada[]> {
     return rpc(this.db, 'fn_cuotas_prestamo', { p_prestamo: prestamo });
+  }
+
+  /** fn_detalle_pago: de qué se compondría un pago de ese monto hoy (mora, interés y capital). Solo lectura. */
+  async detalle(prestamo: Uuid, monto: number): Promise<DetallePago | null> {
+    return rpc(this.db, 'fn_detalle_pago', { p_prestamo: prestamo, p_monto: monto });
   }
 
   /** fn_registrar_pago → id del pago. El trabajador y la sede salen de la sesión. */
