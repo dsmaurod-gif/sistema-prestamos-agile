@@ -1,4 +1,4 @@
--- 21_cuota_fija.sql  ·  Cuotas iguales (cuota fija) en lugar de capital constante
+-- 23_cuota_fija.sql  ·  Cuotas iguales (cuota fija) en lugar de capital constante
 -- Solo afecta a los préstamos NUEVOS: los ya otorgados conservan su cronograma. Se puede ejecutar más de una vez.
 -- Requiere 02_funciones.sql.
 
