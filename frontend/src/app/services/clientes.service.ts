@@ -29,7 +29,7 @@ export class ClientesService {
     return funcion<RespuestaConsultaRuc>(this.db, 'consultar-ruc', { ruc });
   }
 
-  /** Busca por DNI exacto o por parte del nombre o apellido (máximo 20). */
+  /** Busca por DNI o RUC exactos, o por parte del nombre o apellido (máximo 20). */
   async buscar(texto: string): Promise<Cliente[]> {
     // Sin tildes y sin los caracteres que romperían el filtro de PostgREST
     const q = sinTildes(texto)
@@ -43,7 +43,7 @@ export class ClientesService {
       await this.db
         .from('clientes')
         .select('*')
-        .or(`dni.eq.${q},apellidos.ilike.%${patron}%,nombres.ilike.%${patron}%`)
+        .or(`dni.eq.${q},ruc.eq.${q},apellidos.ilike.%${patron}%,nombres.ilike.%${patron}%`)
         .limit(20),
     );
   }

@@ -8,6 +8,7 @@ import { CobroPublico, Comprobante, ResultadoPagoCobro } from '../core/contrato'
 import { FormularioTarjeta } from '../components/formulario-tarjeta';
 import { MontoPipe } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
+import { limpiarCampo, soloDigitos } from '../core/validaciones';
 import { CobrosService } from '../services/cobros.service';
 
 const INTERVALO_BOLETA_MS = 3000;
@@ -54,12 +55,12 @@ const INTENTOS_BOLETA = 40;
             <form class="space-y-3" (ngSubmit)="pagar()">
               <label class="block">
                 <span class="text-sm font-medium text-slate-700">Celular de Yape</span>
-                <input name="celular" [ngModel]="celular()" (ngModelChange)="celular.set($event)" inputmode="numeric" maxlength="9" autocomplete="tel-national" placeholder="9XXXXXXXX"
+                <input name="celular" [value]="celular()" (input)="celular.set(limpiarCampo($event, digitosCelular))" inputmode="numeric" maxlength="9" autocomplete="tel-national" placeholder="9XXXXXXXX"
                   class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
               </label>
               <label class="block">
                 <span class="text-sm font-medium text-slate-700">Código de aprobación (6 dígitos de la app Yape)</span>
-                <input name="otp" [ngModel]="otp()" (ngModelChange)="otp.set($event)" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456"
+                <input name="otp" [value]="otp()" (input)="otp.set(limpiarCampo($event, digitosOtp))" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456"
                   class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
               </label>
               <label class="block">
@@ -97,6 +98,9 @@ export class Pagar implements OnInit {
   private intentos = 0;
   private activo = true;
 
+  protected readonly limpiarCampo = limpiarCampo;
+  protected readonly digitosCelular = (v: string): string => soloDigitos(v, 9);
+  protected readonly digitosOtp = (v: string): string => soloDigitos(v, 6);
   protected readonly celular = signal('');
   protected readonly otp = signal('');
   protected readonly email = signal('');

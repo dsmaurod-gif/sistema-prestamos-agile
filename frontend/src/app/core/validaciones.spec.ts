@@ -1,6 +1,8 @@
 import {
   errorDni,
   errorRuc,
+  limpiarBusquedaCliente,
+  limpiarOperacion,
   errorTelefono,
   limpiarMonto,
   limpiarNombre,
@@ -33,6 +35,20 @@ describe('validaciones de formularios', () => {
     expect(limpiarMonto('0,5')).toBe('0.5');
     expect(limpiarMonto('0.019')).toBe('0.01');
     expect(limpiarMonto('12a3.4.5')).toBe('123.45');
+  });
+
+  it('limpiarBusquedaCliente: sin guiones ni símbolos; documento solo dígitos; nombre solo letras', () => {
+    expect(limpiarBusquedaCliente('-------')).toBe('');
+    expect(limpiarBusquedaCliente("o'brien-ñ.")).toBe('obrienñ');
+    expect(limpiarBusquedaCliente('Ana  María!#')).toBe('Ana María');
+    expect(limpiarBusquedaCliente('45a-67 8912')).toBe('45678912');
+    expect(limpiarBusquedaCliente('20601030013999')).toBe('20601030013');
+    expect(limpiarBusquedaCliente('Pérez 99')).toBe('Pérez ');
+  });
+
+  it('limpiarOperacion', () => {
+    expect(limpiarOperacion(' 48-29 17_36! ')).toBe('48291736');
+    expect(limpiarOperacion('a'.repeat(60))).toHaveLength(40);
   });
 
   it('errorRuc', () => {

@@ -16,7 +16,7 @@ import {
 } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
 import { mensajeDeError } from '../core/supabase';
-import { limpiarCampo, limpiarNombre, soloDigitos } from '../core/validaciones';
+import { limpiarBusquedaCliente, limpiarCampo } from '../core/validaciones';
 import { AuthService } from '../services/auth.service';
 import { ClientesService } from '../services/clientes.service';
 import { PrestamosService } from '../services/prestamos.service';
@@ -39,10 +39,6 @@ const CLASE_ESTADO: Record<EstadoCartera, string> = {
 
 /** Máximo de préstamos que trae el listado (el resto se alcanza con los filtros). */
 const LIMITE_LISTADO = 200;
-
-/** Búsqueda de cliente: si empieza con un dígito es un DNI (solo dígitos, 8); si no, un nombre (solo letras). */
-const limpiarBusquedaCliente = (valor: string): string =>
-  /^\s*\d/.test(valor) ? soloDigitos(valor, 8) : limpiarNombre(valor, 60);
 
 /**
  * HU-10 / requisito 1.4: historial filtrable ("Ver más" de /inicio). El detalle con cronograma (HU-08),
@@ -109,7 +105,7 @@ const limpiarBusquedaCliente = (valor: string): string =>
                   {{ buscandoCliente() ? '…' : 'Buscar' }}
                 </button>
               </div>
-              <p class="mt-1 text-xs text-slate-400">DNI: 8 dígitos. Nombre: solo letras.</p>
+              <p class="mt-1 text-xs text-slate-400">DNI (8 dígitos), RUC (11) o nombre (solo letras).</p>
               @if (resultadosClientes().length > 0) {
                 <ul class="animar-aparece mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-sm scroll-fino">
                   @for (cliente of resultadosClientes(); track cliente.id) {

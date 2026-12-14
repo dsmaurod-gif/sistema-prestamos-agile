@@ -6,6 +6,7 @@ import { TEXTO_MEDIO_PAGO } from '../core/boleta';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
 import { CobrosService } from '../services/cobros.service';
 import { RegistrarTransferencia, TransferenciaRegistrada } from './registrar-transferencia';
+import { limpiarCampo, limpiarMonto } from '../core/validaciones';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
 import { DetallePagoVista } from './detalle-pago';
@@ -104,7 +105,7 @@ export interface PagoRegistrado {
           @if (!modoTransferencia()) {
           <label class="block">
             <span class="text-sm font-medium text-slate-700">Monto (S/)</span>
-            <input id="inp-monto-pago" type="number" min="0.01" step="0.01" inputmode="decimal"
+            <input id="inp-monto-pago" type="text" maxlength="9" inputmode="decimal" autocomplete="off"
               [value]="monto()" [readOnly]="modalidad() !== 'AMORTIZACION'" (input)="cambiarMonto($event)"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm read-only:bg-slate-50" />
           </label>
@@ -265,7 +266,7 @@ export class RegistrarPago {
   }
 
   protected cambiarMonto(evento: Event): void {
-    this.montoAmortizacion.set((evento.target as HTMLInputElement).value);
+    this.montoAmortizacion.set(limpiarCampo(evento, limpiarMonto));
   }
 
   protected cambiarMedio(evento: Event): void {
