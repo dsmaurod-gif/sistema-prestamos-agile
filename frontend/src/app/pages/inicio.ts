@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, DestroyRef, ElementRef, HostListener, inject, OnInit, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso } from '../components/aviso';
 import { Icono } from '../components/icono';
@@ -124,7 +124,7 @@ function nombreDelMes(fecha: string): string {
       }
 
       <!-- ══ Filtros + Tabla de préstamos ══ -->
-      <div class="grid min-h-0 flex-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <div class="grid min-h-[28rem] flex-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <!-- Filtros (derecha) -->
         <aside class="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1" aria-label="Filtros">
           <div class="flex items-center justify-between">
@@ -219,7 +219,7 @@ function nombreDelMes(fecha: string): string {
               }
             </div>
           } @else {
-            <div class="min-h-64 max-h-[calc(100vh-15rem)] overflow-auto scroll-fino lg:max-h-none lg:min-h-0 lg:flex-1" [class.opacity-60]="cargando()">
+            <div class="min-h-64 max-h-[calc(100vh-15rem)] overflow-auto scroll-fino lg:max-h-none lg:min-h-0 lg:flex-1" [class.opacity-60]="cargando()" [style.flex]="cobrando() ? '0 1 auto' : null" [style.max-height]="cobrando() ? '32rem' : null">
               <table class="min-w-full text-sm">
                 <thead class="sticky top-0 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_var(--color-slate-200)]">
                   <tr>
@@ -342,6 +342,11 @@ export class Inicio implements OnInit {
 
   constructor() {
     const destruccion = inject(DestroyRef);
+    // Al abrir o cerrar el panel de cobro cambia el contenido de arriba: se recalcula el alto (con el panel abierto la página crece y hace scroll normal)
+    effect(() => {
+      this.cobrando();
+      setTimeout(() => this.ajustarAlto());
+    });
     afterNextRender(() => {
       this.ajustarAlto();
       // Avisos que aparecen o desaparecen arriba (fecha simulada, errores) mueven la tabla: se recalcula.
@@ -353,7 +358,7 @@ export class Inicio implements OnInit {
 
   @HostListener('window:resize')
   protected ajustarAlto(): void {
-    if (!window.matchMedia('(min-width: 1024px)').matches) {
+    if (this.cobrando() || !window.matchMedia('(min-width: 1024px)').matches) {
       this.alto.set(null);
       return;
     }
