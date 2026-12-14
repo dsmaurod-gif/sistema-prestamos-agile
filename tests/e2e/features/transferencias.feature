@@ -1,5 +1,5 @@
 # language: es
-Característica: Transferencias con voucher y confirmación
+Característica: Transferencias con voucher
 
   Antecedentes:
     Dado que los datos de ejemplo están cargados con fecha del sistema "2026-06-10"
@@ -18,33 +18,27 @@ Característica: Transferencias con voucher y confirmación
     Y adjunto un archivo que no es un voucher
     Entonces veo el texto "debe ser una imagen JPG o PNG, o un PDF"
 
-  Escenario: Se registra pendiente y el asesor la confirma: sale el comprobante con el voucher
+  Escenario: La transferencia se registra como pago al instante y sale el comprobante con el voucher
     Cuando abro el detalle del préstamo del cliente "70000001"
     Y elijo el medio de pago "Transferencia"
     Y ingreso el número de operación "48291736"
     Y adjunto el voucher de la transferencia
     Y registro la transferencia
-    Entonces veo el texto "PENDIENTE de confirmación"
-    Cuando abro la lista de transferencias
-    Entonces en la lista hay una transferencia "Pendiente" por el número "48291736"
-    Cuando cierro la sesión
-    Dado que inicié sesión como "asesor@prestamos.demo"
-    Y abro la lista de transferencias
-    Y confirmo la primera transferencia pendiente
+    Entonces veo la ventana de confirmación del pago con el medio "Transferencia"
+    Cuando acepto la confirmación del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y el comprobante muestra el voucher adjunto
 
-  Escenario: El asesor puede rechazar una transferencia con un motivo
+  Escenario: El mismo número de operación no se puede registrar dos veces
     Cuando abro el detalle del préstamo del cliente "70000001"
     Y elijo el medio de pago "Transferencia"
-    Y ingreso el número de operación "55443322"
+    Y ingreso el número de operación "48291736"
     Y adjunto el voucher de la transferencia
     Y registro la transferencia
-    Entonces veo el texto "PENDIENTE de confirmación"
-    Cuando abro la lista de transferencias
-    Y cierro la sesión
-    Dado que inicié sesión como "asesor@prestamos.demo"
-    Y abro la lista de transferencias
-    Y rechazo la primera transferencia pendiente con el motivo "No figura en el estado de cuenta"
-    Y abro el filtro de rechazadas
-    Entonces en la lista hay una transferencia "Rechazado" por el número "55443322"
+    Y acepto la confirmación del pago
+    Y abro el detalle del préstamo del cliente "70000001"
+    Y elijo el medio de pago "Transferencia"
+    Y ingreso el número de operación "48291736"
+    Y adjunto el voucher de la transferencia
+    Y registro la transferencia
+    Entonces veo el texto "Ya existe una transferencia registrada"
