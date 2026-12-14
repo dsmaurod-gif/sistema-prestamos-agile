@@ -10,6 +10,7 @@ import {
 import { Uuid } from '../core/contrato';
 import { FechaPipe, MontoPipe } from '../core/formato';
 import { porcentajeIgv, separarIgv } from '../core/igv';
+import { formatearTasa, tcea } from '../core/tcea';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamoContrato, PrestamosService } from '../services/prestamos.service';
 import { Aviso } from './aviso';
@@ -120,6 +121,7 @@ function sumar(valores: number[]): number {
           </p>
           <p><span class="text-slate-600">Plazo:</span> {{ p.plazo_meses }} meses</p>
           <p><span class="text-slate-600">Tasa:</span> {{ tasa() }}% TEA (tasa efectiva anual)</p>
+          <p><span class="text-slate-600">TCEA:</span> <strong>{{ tceaTexto() }}</strong> (tasa de costo efectivo anual: todo lo que se paga en las cuotas{{ p.igv_tasa ? ', incluido el IGV' : '' }}; no incluye la mora)</p>
           @if (p.igv_tasa) {
             <p><span class="text-slate-600">IGV:</span> {{ igvPorcentaje(p.igv_tasa) }}% sobre los intereses, incluido en cada cuota</p>
           }
@@ -231,6 +233,14 @@ export class ContratoPrestamo {
   /** EXPERIMENTO (sql/28): separa el IGV del interés de la cuota. */
   protected readonly separarIgv = separarIgv;
   protected readonly igvPorcentaje = porcentajeIgv;
+
+  /** TCEA del cronograma del contrato. */
+  protected readonly tceaTexto = computed(() => {
+    const p = this.prestamo();
+    if (!p) return '—';
+    const cuotas = [...p.cuotas].sort((a, b) => a.numero - b.numero).map((c) => c.cuota);
+    return formatearTasa(tcea(p.monto, cuotas));
+  });
 
   constructor() {
     // Se recarga si cambia el préstamo que se muestra

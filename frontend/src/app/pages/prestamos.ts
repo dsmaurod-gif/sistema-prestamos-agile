@@ -16,6 +16,7 @@ import {
 } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
 import { porcentajeIgv, separarIgv } from '../core/igv';
+import { formatearTasa, tcea } from '../core/tcea';
 import { mensajeDeError } from '../core/supabase';
 import { limpiarBusquedaCliente, limpiarCampo } from '../core/validaciones';
 import { AuthService } from '../services/auth.service';
@@ -268,7 +269,7 @@ const LIMITE_LISTADO = 200;
                 <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Fecha</dt><dd class="mt-1 font-semibold text-slate-900">{{ fecha(prestamo.fecha_desembolso) }}</dd></div>
                 <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Monto</dt><dd class="mt-1 font-semibold text-slate-900">{{ monto(prestamo.monto) }}</dd></div>
                 <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Plazo</dt><dd class="mt-1 font-semibold text-slate-900">{{ prestamo.plazo_meses }} meses</dd></div>
-                <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Tasa (TEA)</dt><dd class="mt-1 font-semibold text-slate-900">{{ porcentaje(prestamo.tea) }}</dd></div>
+                <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Tasa (TEA)</dt><dd class="mt-1 font-semibold text-slate-900">{{ porcentaje(prestamo.tea) }}</dd><dd class="mt-0.5 text-xs text-slate-500" title="Tasa de costo efectivo anual: interés e IGV de las cuotas, sin mora">TCEA {{ tceaTexto(prestamo) }}</dd></div>
                 <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Estado</dt><dd class="mt-1 font-semibold text-slate-900">{{ estado(prestamo.estado) }}</dd></div>
               </dl>
 
@@ -558,6 +559,11 @@ export class Prestamos implements OnInit {
   /** EXPERIMENTO (sql/28): separa el IGV del interés de la cuota. */
   protected readonly separarIgv = separarIgv;
   protected readonly igvPorcentaje = porcentajeIgv;
+
+  /** TCEA del cronograma real del préstamo. */
+  protected tceaTexto(prestamo: { monto: number; cuotas: Cuota[] }): string {
+    return formatearTasa(tcea(prestamo.monto, this.cuotasOrdenadas(prestamo.cuotas).map((c) => c.cuota)));
+  }
 
   protected cuotasOrdenadas(cuotas: Cuota[]): Cuota[] {
     return [...cuotas].sort((a, b) => a.numero - b.numero);
