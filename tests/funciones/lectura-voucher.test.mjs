@@ -1,8 +1,8 @@
-// Lógica de la Edge Function leer-voucher con Gemini y la base de datos simulados.
+// Lógica de la Edge Function verificar-voucher con Gemini y la base de datos simulados.
 // Lo que se verifica: lo que devuelve la IA se filtra antes de llegar a la base, el veredicto lo guarda solo el servidor,
-// una caída de la IA no rompe el registro (queda SIN_VERIFICAR) y la confirmación automática solo se intenta si fue VERIFICADO.
+// una caída de la IA nunca deja una verificación válida (queda SIN_VERIFICAR) y no se gasta la IA si la base rechaza los datos.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { limpiarLectura, leerConGemini, leerVoucher, textoDeRespuesta } from '../../supabase/functions/_compartido/lectura-voucher.ts';
+import { ErrorLectura, limpiarLectura, leerConGemini, textoDeRespuesta, verificarVoucher } from '../../supabase/functions/_compartido/lectura-voucher.ts';
 
 const ID = '11111111-2222-3333-4444-555555555555';
 let llamadas, usuario, servicio, gemini;
@@ -20,13 +20,12 @@ const deps = (extra = {}) => ({
   },
   rpcUsuario: async (f, a) => {
     usuario.push({ f, a });
-    if (f === 'fn_voucher_para_lectura') return { mime: 'image/jpeg', base64: 'QUJD' };
-    if (f === 'fn_confirmar_automatica') return 'pago-1';
+    if (f === 'fn_preparar_verificacion') return { id: 'v-1', mime: 'image/jpeg' };
     throw new Error('rpc inesperada ' + f);
   },
   rpcServicio: async (f, a) => {
     servicio.push({ f, a });
-    if (f === 'fn_guardar_lectura_ia') return { veredicto: a.p_error ? 'SIN_VERIFICAR' : 'VERIFICADO', motivos: [] };
+    if (f === 'fn_resolver_verificacion') return { veredicto: a.p_error ? 'SIN_VERIFICAR' : 'VERIFICADO', motivos: [], datos: a.p_datos };
     throw new Error('rpc inesperada ' + f);
   },
   ...extra,
@@ -89,50 +88,47 @@ describe('llamada a Gemini', () => {
   });
 });
 
-describe('leer un voucher', () => {
-  it('lee, guarda con la llave de servicio y pide la confirmación automática si fue VERIFICADO', async () => {
-    const r = await leerVoucher({ transferencia_id: ID }, deps());
-    expect(r).toMatchObject({ estado: 'leido', veredicto: 'VERIFICADO', confirmada: true, pago_id: 'pago-1' });
-    expect(servicio.map((x) => x.f)).toEqual(['fn_guardar_lectura_ia']);
+describe('verificar un voucher antes de registrar', () => {
+  const ENTRADA = { prestamo_id: ID, monto: 1.24, fecha_operacion: '2026-12-13', referencia: '04318069', voucher_base64: 'QUJD'.repeat(40) };
+
+  it('prepara con la sesión del trabajador, lee con Gemini y resuelve con la llave de servicio', async () => {
+    const r = await verificarVoucher(ENTRADA, deps());
+    expect(r).toMatchObject({ verificacion_id: 'v-1', veredicto: 'VERIFICADO', motivos: [] });
+    expect(usuario.map((x) => x.f)).toEqual(['fn_preparar_verificacion']);
+    expect(usuario[0].a).toMatchObject({ p_prestamo: ID, p_monto: 1.24, p_fecha_operacion: '2026-12-13', p_referencia: '04318069' });
+    expect(servicio.map((x) => x.f)).toEqual(['fn_resolver_verificacion']);
+    expect(servicio[0].a.p_id).toBe('v-1');
     expect(servicio[0].a.p_datos.monto).toBe(1.24);
-    expect(usuario.map((x) => x.f)).toEqual(['fn_voucher_para_lectura', 'fn_confirmar_automatica']);
-    expect(usuario.some((x) => x.f === 'fn_guardar_lectura_ia')).toBe(false); // el trabajador nunca guarda el veredicto
+    expect(usuario.some((x) => x.f === 'fn_resolver_verificacion')).toBe(false); // el trabajador nunca guarda el veredicto
+    expect(llamadas).toHaveLength(1);
   });
 
-  it('si la IA no está activa (la base no entrega el archivo) no llama a Gemini ni guarda nada', async () => {
-    const d = deps({ rpcUsuario: async () => null });
-    expect(await leerVoucher({ transferencia_id: ID }, d)).toEqual({ estado: 'omitido' });
+  it('no llama a Gemini si la base rechaza los datos o el archivo (no se gasta la IA)', async () => {
+    const d = deps({ rpcUsuario: async () => { throw new ErrorLectura('Ya existe una transferencia con ese N.° de operación.'); } });
+    await expect(verificarVoucher(ENTRADA, d)).rejects.toThrow(/Ya existe/);
     expect(llamadas).toHaveLength(0);
     expect(servicio).toHaveLength(0);
   });
 
-  it('si Gemini falla guarda SIN_VERIFICAR con el motivo y no intenta confirmar', async () => {
+  it('si Gemini falla guarda SIN_VERIFICAR con el motivo: nunca queda verificado', async () => {
     gemini = async () => ({ ok: false, status: 500, json: async () => ({}) });
-    const r = await leerVoucher({ transferencia_id: ID }, deps());
+    const r = await verificarVoucher(ENTRADA, deps());
     expect(r.veredicto).toBe('SIN_VERIFICAR');
-    expect(r.confirmada).toBe(false);
     expect(servicio[0].a).toMatchObject({ p_datos: null, p_error: 'error 500 de la IA' });
-    expect(usuario.map((x) => x.f)).toEqual(['fn_voucher_para_lectura']);
   });
 
-  it('un REVISAR no intenta la confirmación automática; si esta falla, la transferencia queda pendiente', async () => {
-    const d = deps({ rpcServicio: async () => ({ veredicto: 'REVISAR', motivos: ['El monto no coincide'] }) });
-    const r = await leerVoucher({ transferencia_id: ID }, d);
-    expect(r).toMatchObject({ veredicto: 'REVISAR', confirmada: false, motivos: ['El monto no coincide'] });
-    expect(usuario.map((x) => x.f)).toEqual(['fn_voucher_para_lectura']);
-
-    const d2 = deps({
-      rpcUsuario: async (f) => {
-        if (f === 'fn_voucher_para_lectura') return { mime: 'image/png', base64: 'QUJD' };
-        throw new Error('fallo de la base');
-      },
+  it('un REVISAR devuelve los motivos y lo leído para mostrarlo', async () => {
+    const d = deps({
+      rpcServicio: async () => ({ veredicto: 'REVISAR', motivos: ['El monto no coincide'], datos: { monto: 5 } }),
     });
-    expect(await leerVoucher({ transferencia_id: ID }, d2)).toMatchObject({ veredicto: 'VERIFICADO', confirmada: false, pago_id: null });
+    expect(await verificarVoucher(ENTRADA, d)).toMatchObject({ veredicto: 'REVISAR', motivos: ['El monto no coincide'], leido: { monto: 5 } });
   });
 
-  it('rechaza un id que no es un identificador', async () => {
-    await expect(leerVoucher({ transferencia_id: "x'; drop table pagos;--" }, deps())).rejects.toThrow(/no válida/);
-    await expect(leerVoucher({}, deps())).rejects.toThrow(/no válida/);
+  it('rechaza entradas que no son válidas sin tocar la base', async () => {
+    await expect(verificarVoucher({ ...ENTRADA, prestamo_id: "x'; drop table pagos;--" }, deps())).rejects.toThrow(/no válido/);
+    await expect(verificarVoucher({ ...ENTRADA, monto: 'diez' }, deps())).rejects.toThrow(/monto/);
+    await expect(verificarVoucher({ ...ENTRADA, voucher_base64: 'corto' }, deps())).rejects.toThrow(/voucher no es válido/);
+    await expect(verificarVoucher({ ...ENTRADA, voucher_base64: '<script>'.repeat(30) }, deps())).rejects.toThrow(/voucher no es válido/);
     expect(usuario).toHaveLength(0);
   });
 });

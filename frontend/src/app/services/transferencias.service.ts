@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { funcion, resultado, SUPABASE } from '../core/supabase';
-import { CanalTransferencia, EstadoTransferencia, FechaISO, ResultadoLecturaVoucher, Transferencia, Uuid } from '../core/contrato';
+import { CanalTransferencia, ConfigLecturaIA, EstadoTransferencia, FechaISO, ResultadoVerificacion, Transferencia, Uuid } from '../core/contrato';
 
 export interface NuevaTransferencia {
   prestamo: Uuid;
@@ -36,13 +36,33 @@ export class TransferenciasService {
     );
   }
 
-  /**
-   * Lee el voucher con IA y, si todo coincide y la confirmación automática está activa, la confirma sola.
-   * Nunca lanza error: si la IA falla, la transferencia sigue PENDIENTE y la confirma una persona.
-   */
-  async leerVoucher(id: Uuid): Promise<ResultadoLecturaVoucher | null> {
+  /** Si la IA está activa, el voucher se verifica ANTES de registrar y el registro lo exige. Sin respuesta = apagada. */
+  async configLectura(): Promise<ConfigLecturaIA> {
     try {
-      return await funcion<ResultadoLecturaVoucher>(this.db, 'leer-voucher', { transferencia_id: id });
+      return resultado<ConfigLecturaIA>(await this.db.rpc('fn_config_lectura_ia'));
+    } catch {
+      return { activa: false, automatica: false, monto_max_auto: 0 };
+    }
+  }
+
+  /**
+   * La IA lee el voucher y la base compara lo leído con lo ingresado. Solo con VERIFICADO se podrá registrar.
+   * Lanza el motivo si los datos o el archivo no son válidos (por ejemplo, un N.° de operación repetido).
+   */
+  async verificarVoucher(n: NuevaTransferencia): Promise<ResultadoVerificacion> {
+    return funcion<ResultadoVerificacion>(this.db, 'verificar-voucher', {
+      prestamo_id: n.prestamo,
+      monto: n.monto,
+      fecha_operacion: n.fecha,
+      referencia: n.referencia,
+      voucher_base64: n.voucherBase64,
+    });
+  }
+
+  /** Confirma sola una transferencia verificada por la IA (si el parámetro está activo y no pasa el tope). null = sigue pendiente. */
+  async confirmarAutomatica(id: Uuid): Promise<Uuid | null> {
+    try {
+      return resultado<Uuid | null>(await this.db.rpc('fn_confirmar_automatica', { p_id: id }));
     } catch {
       return null;
     }

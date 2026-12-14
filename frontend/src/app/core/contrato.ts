@@ -394,11 +394,18 @@ export interface Transferencia {
 /** VERIFICADO: todo coincide. REVISAR: hay diferencias o algo no se pudo comprobar. SIN_VERIFICAR: no se pudo leer. */
 export type VeredictoIA = 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
 
-/** Respuesta de la Edge Function leer-voucher. */
-export interface ResultadoLecturaVoucher {
-  estado: 'omitido' | 'leido';
-  veredicto?: VeredictoIA;
-  motivos?: string[];
-  confirmada?: boolean;
-  pago_id?: Uuid | null;
+/** Respuesta de la Edge Function verificar-voucher: se pide ANTES de registrar la transferencia. */
+export interface ResultadoVerificacion {
+  verificacion_id: Uuid;
+  veredicto: VeredictoIA;
+  motivos: string[];
+  /** Lo que la IA leyó del voucher. */
+  leido: { monto?: number | null; fecha?: string | null; numero_operacion?: string | null; destinatario?: string | null } | null;
+}
+
+/** fn_config_lectura_ia: si la IA debe verificar el voucher antes de registrar y si se confirma sola. */
+export interface ConfigLecturaIA {
+  activa: boolean;
+  automatica: boolean;
+  monto_max_auto: number;
 }

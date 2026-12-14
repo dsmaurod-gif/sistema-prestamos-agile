@@ -201,7 +201,10 @@ begin
   if to_regprocedure('fn_registrar_transferencia(uuid,numeric,date,text,text,text)') is not null then
     declare
       r record; v_t trabajadores%rowtype; v_png bytea := decode('iVBORw0KGgoAAAANSUhEUgAAAUAAAAGkCAIAAADPJ2tpAAAFj0lEQVR4nO3TtxEYBhIEwQuC+edDrUloEILQ4pzzmcM7X1PVWx3AOjO3C0TN//0B8D8TMIQJGMLmvi4QJWAIEzCECRjC5r4sECVgCBMwhAkYwuY+LxAlYAgTMIQJGMLmPi0QJWAIEzCECRjC5j4uECVgCBMwhAkYwuY+LBAlYAgTMIQJGMLm3i8QJWAIEzCECRjC5t4tECVgCBMwhAkYwubeLhAlYAgTMIQJGMLm3iwQJWAIEzCECRjC5v5dIErAECZgCBMwhM29XiBKwBAmYAgTMITNvVogSsAQJmAIEzCEzb1cIErAECZgCBMwhM29WCBqvjGz7ARsFp6AzcITsFl4AjYLT8Bm4QnYLDwBm4UnYLPw5p4vECVgCJt7tkCUgCFMwBAmYAibe7pAlIAhTMAQJmAIm3uyQJSAIUzAECZgCJt7vECUgCFMwBAmYAibe7RAlIAhTMAQJmAIm3u4QJSAIUzAECZgCJt7sECUgCFMwBAmYAib+3uBKAFDmIAhTMAQNvfXAlEChjABQ5iAIWzuzwWiBAxhAoYwAUPY3B8LRAkYwgQMYQKGsLnfF4gSMIQJGMIEDGFzvy0QJWAIEzCECRjC5n5dIErAECZgCBMwhM39skCUgCFMwBAmYAib+3mBKAFDmIAhTMAQNvfTAlEChjABQ5iAIWzuxwWi5hszy07AZuEJ2Cw8AZuFJ2Cz8OZ+WCBKwBA29/0CUQKGMAFDmIAhbO67BaIEDGEChjABQ9jctwtECRjCBAxhAoawuV0gSsAQJmAIEzCEzX1dIErAECZgCBMwhM19WSBKwBAmYAgTMITNfV4gSsAQJmAIEzCEzX1aIErAECZgCBMwhM19XCBKwBAmYAgTMITNfVggSsAQJmAIEzCEzb1fIErAECZgCBMwhM29WyBKwBAmYAgTMITNvV0gSsAQJmAIEzCEzb1ZIErAECZgCBMwhM39u0CUgCFMwBAmYAibe71AlIAhTMAQJmAIm3u1QJSAIUzAECZgCJt7uUCUgCFMwBAmYAibe7FAlIAhTMAQJmAIm/tngSgBQ5iAIUzAEDb3fIEoAUOYgCFMwBA292yBKAFDmIAhTMAQNvd0gSgBQ5iAIUzAEDb3ZIEoAUOYgCFMwBA293iBKAFDmIAhTMAQNvdogSgBQ5iAIUzAEDb3cIEoAUOYgCFMwBA292CBKAFDmIAhTMAQNvf3AlEChjABQ5iAIWzurwWiBAxhAoYwAUPY3J8LRAkYwgQMYQKGsLk/FogSMIQJGMIEDGFzvy8QJWAIEzCECRjC5n5bIErAECZgCBMwhM39ukCUgCFMwBAmYAib+2WBKAFDmIAhTMAQNvfzAlEChjABQ5iAIWzupwWiBAxhAoYwAUPY3I8LRAkYwgQMYQKGsLkfFogSMIQJGMIEDGFz3y8QJWAIEzCECRjC5r5bIErAECZgCBMwhM19u0CUgCFMwBAmYAib2wWiBAxhAoYwAUPY3NcFogQMYQKGMAFD2NyXBaIEDGEChjABQ9jc5wWiBAxhAoYwAUPY3KcFogQMYQKGMAFD2NzHBaIEDGEChjABQ9jchwWiBAxhAoYwAUPY3PsFogQMYQKGMAFD2Ny7BaIEDGEChjABQ9jc2wWiBAxhAoYwAUPY3JsFogQMYQKGMAFD2Ny/C0QJGMIEDGEChrC51wtECRjCBAxhAoawuVcLRAkYwgQMYQKGsLmXC0QJGMIEDGEChrC5FwtECRjCBAxhAoawuX8WiBIwhAkYwgQMYXPPF4gSMIQJGMIEDGFzzxaIEjCECRjCBAxhc08XiBIwhAkYwgQMYXNPFogSMIQJGMIEDGFzjxeIEjCECRjCBAxhc48WiBIwhAkYwgQMYXMPF4gSMIQJGMIEDGFzDxaIEjCECRjCBAxh/wEixOnjTknhIwAAAABJRU5ErkJggg==', 'base64'); v_canal text; v_ref text;
+      -- Si ya está activa la verificación con IA (sql/19), estas transferencias de ejemplo no la tienen: se suspende mientras se cargan
+      v_ia text := coalesce((select valor from parametros where clave = 'lectura_ia_voucher'), 'off');
     begin
+      update parametros set valor = 'off' where clave = 'lectura_ia_voucher';
       for r in
         select s.id as sede_id, s.ciudad, p.id as prestamo_id,
                (select x.total_pendiente from fn_cuotas_prestamo_a(p.id, date '2026-12-13') x where x.estado <> 'PAGADA' order by x.numero limit 1) as monto
@@ -220,6 +223,7 @@ begin
         perform fn_registrar_transferencia(r.prestamo_id, r.monto, date '2026-12-13', v_ref, v_canal,
                                            encode(v_png || int4send(r.sede_id), 'base64'));
       end loop;
+      update parametros set valor = v_ia where clave = 'lectura_ia_voucher';
     end;
   end if;
 

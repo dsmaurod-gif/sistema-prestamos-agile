@@ -1,9 +1,9 @@
-// Lee con IA (Gemini) el voucher de una transferencia PENDIENTE y guarda el veredicto. Requiere la sesión del trabajador.
+// Verifica con IA (Gemini) el voucher de una transferencia ANTES de registrarla. Requiere la sesión del trabajador.
 // Secretos: GEMINI_API_KEY (obligatorio). Opcional: GEMINI_MODEL (por defecto gemini-3.5-flash-lite).
 // SUPABASE_URL, SUPABASE_ANON_KEY y SUPABASE_SERVICE_ROLE_KEY los inyecta Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { atender } from '../_compartido/http.ts';
-import { ErrorLectura, leerVoucher, type Rpc } from '../_compartido/lectura-voucher.ts';
+import { ErrorLectura, type Rpc, verificarVoucher } from '../_compartido/lectura-voucher.ts';
 
 const variable = (nombre: string): string => {
   const valor = Deno.env.get(nombre);
@@ -28,7 +28,7 @@ Deno.serve((req) =>
     const autorizacion = req.headers.get('Authorization');
     if (!autorizacion) throw new ErrorLectura('Inicie sesión para continuar.', 401);
     const llaveAnon = Deno.env.get('SUPABASE_ANON_KEY') ?? variable('SUPABASE_PUBLISHABLE_KEY');
-    return leerVoucher(cuerpo, {
+    return verificarVoucher(cuerpo, {
       rpcUsuario: cliente(llaveAnon, autorizacion),
       rpcServicio: cliente(variable('SUPABASE_SERVICE_ROLE_KEY')),
       fetch,

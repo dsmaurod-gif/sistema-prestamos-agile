@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CanalTransferencia, FechaISO, ResultadoLecturaVoucher, Uuid } from '../core/contrato';
+import { CanalTransferencia, ConfigLecturaIA, FechaISO, ResultadoVerificacion, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamosService } from '../services/prestamos.service';
 import { TransferenciasService } from '../services/transferencias.service';
@@ -59,8 +59,8 @@ function sumarDias(fecha: string, dias: number): string {
   template: `
     @if (registrada()) {
       <div id="transferencia-registrada" class="space-y-2 rounded-xl border p-4" role="status"
-        [class]="lectura()?.confirmada ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'">
-        @if (lectura()?.confirmada) {
+        [class]="confirmada() ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'">
+        @if (confirmada()) {
           <p class="flex items-center gap-2 font-semibold text-emerald-900"><app-icono nombre="reloj" class="h-5 w-5" /> Pago registrado: el voucher fue verificado con IA</p>
           <p class="text-sm text-emerald-900">
             Monto, fecha, número de operación y destinatario coinciden. El pago ya figura en la cuenta del cliente
@@ -72,19 +72,8 @@ function sumarDias(fecha: string, dias: number): string {
             Aún no es un pago: la deuda del cliente no cambia hasta que un asesor o administrador la confirme.
             Al confirmarla se registra el pago con la fecha del voucher y se emite el comprobante.
           </p>
-          @if (leyendo()) {
-            <p id="lectura-ia-leyendo" class="text-sm font-medium text-slate-700">Leyendo el voucher con IA…</p>
-          } @else if (lectura()?.veredicto === 'VERIFICADO') {
+          @if (config().activa) {
             <p id="lectura-ia-verificado" class="text-sm font-medium text-emerald-800">Voucher verificado con IA: todo coincide. Un asesor solo debe confirmarla.</p>
-          } @else if (lectura()?.veredicto === 'REVISAR') {
-            <div id="lectura-ia-revisar" class="rounded-lg bg-white/70 p-2 text-sm text-amber-900">
-              <p class="font-semibold">La IA pide revisar este voucher:</p>
-              <ul class="list-disc pl-5">
-                @for (m of lectura()?.motivos ?? []; track m) { <li>{{ m }}</li> }
-              </ul>
-            </div>
-          } @else if (lectura()?.veredicto === 'SIN_VERIFICAR') {
-            <p id="lectura-ia-sin" class="text-sm text-slate-600">No se pudo leer el voucher con IA: lo revisará una persona.</p>
           }
         }
         <div class="flex flex-wrap gap-2">
@@ -152,10 +141,40 @@ function sumarDias(fecha: string, dias: number): string {
         @if (error(); as e) {
           <p class="text-sm text-red-700" role="alert">{{ e }}</p>
         }
-        <button type="button" id="btn-registrar-transferencia" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando()"
+        @if (config().activa && !motivoInvalido()) {
+          <div id="bloque-verificacion" class="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+            @if (verificadoVigente(); as v) {
+              <p id="verificacion-ok" class="font-semibold text-emerald-800">Voucher verificado con IA: es un comprobante real y coincide con los datos.</p>
+              @if (v.leido; as l) {
+                <p class="text-xs text-slate-600">La IA leyó: S/ {{ l.monto }} · {{ l.fecha }} · operación {{ l.numero_operacion }} · {{ l.destinatario }}</p>
+              }
+            } @else {
+              <p class="text-slate-700">Antes de registrar, la IA debe verificar que el voucher es real y que coincide con estos datos.</p>
+              @if (verificacion(); as v) {
+                @if (claveVerificada() === claveActual() && v.veredicto !== 'VERIFICADO') {
+                  <div id="verificacion-fallida" class="rounded-lg bg-amber-50 p-2 text-amber-900">
+                    <p class="font-semibold">{{ v.veredicto === 'REVISAR' ? 'La IA no pudo validar este voucher:' : 'No se pudo verificar el voucher:' }}</p>
+                    <ul class="list-disc pl-5">
+                      @for (m of v.motivos; track m) { <li>{{ m }}</li> }
+                    </ul>
+                    <p class="mt-1 text-xs">{{ v.veredicto === 'REVISAR' ? 'Corrija los datos o adjunte el voucher correcto y verifique de nuevo.' : 'Puede intentarlo otra vez.' }}</p>
+                  </div>
+                }
+              }
+              <button type="button" id="btn-verificar-voucher" (click)="verificar()" [disabled]="verificando()"
+                class="rounded-md border border-vino-700 bg-white px-4 py-2 text-sm font-medium text-vino-800 hover:bg-vino-50 disabled:cursor-not-allowed disabled:opacity-50">
+                {{ verificando() ? 'Verificando el voucher con IA…' : 'Verificar voucher con IA' }}
+              </button>
+            }
+          </div>
+        }
+        <button type="button" id="btn-registrar-transferencia" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando() || bloqueadoPorIA()"
           class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
           {{ guardando() ? 'Registrando…' : 'Registrar transferencia (queda pendiente)' }}
         </button>
+        @if (bloqueadoPorIA() && !motivoInvalido()) {
+          <p class="text-xs text-slate-500">El registro se habilita cuando la IA verifica el voucher.</p>
+        }
       </div>
     }
   `,
@@ -182,8 +201,24 @@ export class RegistrarTransferencia {
   protected readonly guardando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly registrada = signal(false);
-  protected readonly leyendo = signal(false);
-  protected readonly lectura = signal<ResultadoLecturaVoucher | null>(null);
+  protected readonly confirmada = signal(false);
+  protected readonly config = signal<ConfigLecturaIA>({ activa: false, automatica: false, monto_max_auto: 0 });
+  protected readonly verificando = signal(false);
+  protected readonly verificacion = signal<ResultadoVerificacion | null>(null);
+  /** Datos y archivo con los que se pidió la verificación: si algo cambia, ya no vale. */
+  protected readonly claveVerificada = signal('');
+
+  protected readonly claveActual = computed(() => {
+    const f = this.archivo();
+    return [this.prestamoId(), this.monto().trim(), this.fecha(), this.referencia().trim(), f ? `${f.name}|${f.size}|${f.lastModified}` : ''].join('#');
+  });
+  /** La verificación solo vale para exactamente los datos y el archivo con los que se pidió. */
+  protected readonly verificadoVigente = computed(() => {
+    const v = this.verificacion();
+    return v && v.veredicto === 'VERIFICADO' && this.claveVerificada() === this.claveActual() ? v : null;
+  });
+  /** Con la IA activa, no se puede registrar sin una verificación vigente (la base de datos también lo exige). */
+  protected readonly bloqueadoPorIA = computed(() => this.config().activa && !this.verificadoVigente());
   private canalTocado = false;
 
   protected readonly avisoCanal = computed(() => {
@@ -221,6 +256,7 @@ export class RegistrarTransferencia {
       const sugerido = this.montoSugerido();
       if (sugerido && !untracked(() => this.monto())) this.monto.set(sugerido.toFixed(2));
     });
+    void this.servicio.configLectura().then((c) => this.config.set(c));
     void this.prestamos
       .fechaSistema()
       .then((f) => {
@@ -277,7 +313,7 @@ export class RegistrarTransferencia {
   protected async registrar(): Promise<void> {
     const f = this.archivo();
     const canal = this.canal();
-    if (this.motivoInvalido() || !f || !canal || this.guardando()) return;
+    if (this.motivoInvalido() || !f || !canal || this.guardando() || this.bloqueadoPorIA()) return;
     this.guardando.set(true);
     this.error.set(null);
     try {
@@ -289,11 +325,12 @@ export class RegistrarTransferencia {
         canal,
         voucherBase64: await aBase64(f),
       });
-      this.lectura.set(null);
+      // Ya verificada por la IA: si está activa la confirmación automática (y no pasa el tope), el pago se registra sola
+      const pago = this.config().activa && this.config().automatica ? await this.servicio.confirmarAutomatica(id) : null;
+      this.confirmada.set(pago !== null);
       this.registrada.set(true);
       this.reiniciar(false);
       this.registradaTransferencia.emit(id);
-      void this.leer(id);
     } catch (e) {
       this.error.set(mensajeDeError(e));
     } finally {
@@ -301,14 +338,29 @@ export class RegistrarTransferencia {
     }
   }
 
-  /** Lectura con IA en segundo plano: el registro ya está hecho, así que un fallo aquí no lo afecta. */
-  private async leer(id: Uuid): Promise<void> {
-    this.leyendo.set(true);
+  /** La IA lee el voucher y la base compara lo leído con lo ingresado. Solo con VERIFICADO se habilita el registro. */
+  protected async verificar(): Promise<void> {
+    const f = this.archivo();
+    if (this.motivoInvalido() || !f || this.verificando()) return;
+    this.verificando.set(true);
+    this.error.set(null);
+    const clave = this.claveActual();
     try {
-      const r = await this.servicio.leerVoucher(id);
-      this.lectura.set(r && r.estado === 'leido' ? r : null);
+      const r = await this.servicio.verificarVoucher({
+        prestamo: this.prestamoId(),
+        monto: Number(this.monto()),
+        fecha: this.fecha() as FechaISO,
+        referencia: this.referencia().trim(),
+        canal: (this.canal() || 'OTRO') as CanalTransferencia,
+        voucherBase64: await aBase64(f),
+      });
+      this.claveVerificada.set(clave);
+      this.verificacion.set(r);
+    } catch (e) {
+      this.verificacion.set(null);
+      this.error.set(mensajeDeError(e));
     } finally {
-      this.leyendo.set(false);
+      this.verificando.set(false);
     }
   }
 
@@ -333,6 +385,11 @@ export class RegistrarTransferencia {
     this.archivo.set(null);
     this.errorArchivo.set(null);
     this.error.set(null);
-    if (quitarAviso) this.registrada.set(false);
+    this.verificacion.set(null);
+    this.claveVerificada.set('');
+    if (quitarAviso) {
+      this.registrada.set(false);
+      this.confirmada.set(false);
+    }
   }
 }

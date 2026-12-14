@@ -1,10 +1,11 @@
-// Lectura del voucher de una transferencia con Gemini. Pura: recibe la base de datos (dos `rpc`: la del trabajador y la
-// del servidor), `fetch` y la llave, así se prueba sin Deno. La Edge Function solo las conecta (leer-voucher/index.ts).
+// Verificación del voucher de una transferencia con Gemini, ANTES de registrarla. Pura: recibe la base de datos (dos
+// `rpc`: la del trabajador y la del servidor), `fetch` y la llave, así se prueba sin Deno. La Edge Function solo las
+// conecta (verificar-voucher/index.ts).
 //
 // Por qué hay dos `rpc`:
-//   - con la sesión del trabajador se pide el voucher y, al final, se intenta la confirmación automática;
-//   - con la llave de servicio se guarda lo leído. Solo el servidor puede llamar a fn_guardar_lectura_ia, así el
-//     navegador no puede inventar un «verificado». La base compara lo leído con lo registrado: aquí no se decide nada.
+//   - con la sesión del trabajador la base valida los datos y el archivo (fn_preparar_verificacion);
+//   - con la llave de servicio se guarda lo leído (fn_resolver_verificacion). Solo el servidor puede llamarla, así el
+//     navegador no puede inventar un «verificado». La base compara lo leído con lo ingresado: aquí no se decide nada.
 import type { Fetch } from './mercadopago.ts';
 
 export type Rpc = (funcion: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -43,13 +44,12 @@ export interface Lectura {
   confianza: number;
 }
 
-export interface ResultadoLectura {
-  estado: 'omitido' | 'leido';
-  veredicto?: 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
-  motivos?: string[];
-  /** Id del pago si se confirmó automáticamente. */
-  pago_id?: string | null;
-  confirmada?: boolean;
+export interface ResultadoVerificacion {
+  verificacion_id: string;
+  veredicto: 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
+  motivos: string[];
+  /** Lo que la IA leyó del voucher (para mostrarlo en pantalla). */
+  leido: Record<string, unknown> | null;
 }
 
 const URL_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -162,36 +162,44 @@ export async function leerConGemini(d: DependenciasLectura, base64: string, mime
   }
 }
 
-/** Lee el voucher de una transferencia, guarda el veredicto y, si corresponde, la confirma sola. */
-export async function leerVoucher(cuerpo: Record<string, unknown>, d: DependenciasLectura): Promise<ResultadoLectura> {
-  const id = typeof cuerpo['transferencia_id'] === 'string' ? cuerpo['transferencia_id'] : '';
-  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ErrorLectura('Transferencia no válida.', 400);
+/**
+ * Verifica el voucher ANTES de registrar la transferencia: la base valida los datos y el archivo (mismas reglas que el
+ * registro), Gemini lo lee y la base compara lo leído con lo ingresado. Si no es VERIFICADO el registro no se habilita.
+ * Un fallo de la IA nunca registra nada: devuelve SIN_VERIFICAR.
+ */
+export async function verificarVoucher(cuerpo: Record<string, unknown>, d: DependenciasLectura): Promise<ResultadoVerificacion> {
+  const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+  const prestamo = texto(cuerpo['prestamo_id']);
+  const voucher = texto(cuerpo['voucher_base64']).replace(/\s/g, '');
+  const monto = typeof cuerpo['monto'] === 'number' ? cuerpo['monto'] : Number.NaN;
+  if (!/^[0-9a-f-]{36}$/i.test(prestamo)) throw new ErrorLectura('Préstamo no válido.', 400);
+  if (!Number.isFinite(monto)) throw new ErrorLectura('Ingrese el monto de la transferencia.', 400);
+  if (voucher.length < 100 || voucher.length > 6_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(voucher)) {
+    throw new ErrorLectura('El voucher no es válido.', 400);
+  }
 
-  // Con la sesión del trabajador: solo entrega el archivo si la lectura está activa y le corresponde.
-  const archivo = (await d.rpcUsuario('fn_voucher_para_lectura', { p_id: id })) as { mime: string; base64: string } | null;
-  if (!archivo) return { estado: 'omitido' };
+  // Con la sesión del trabajador: la base valida todo y deja una verificación sin resolver.
+  const previa = (await d.rpcUsuario('fn_preparar_verificacion', {
+    p_prestamo: prestamo,
+    p_monto: monto,
+    p_fecha_operacion: texto(cuerpo['fecha_operacion']) || null,
+    p_referencia: texto(cuerpo['referencia']),
+    p_voucher_base64: voucher,
+  })) as { id: string; mime: string };
 
   let lectura: Lectura | null = null;
   let error: string | null = null;
   try {
-    lectura = await leerConGemini(d, archivo.base64, archivo.mime);
+    lectura = await leerConGemini(d, voucher, previa.mime);
   } catch (e) {
     error = e instanceof ErrorLectura ? e.message : 'error inesperado al leer el voucher';
   }
 
-  // Con la llave de servicio: la base compara lo leído con lo registrado y emite el veredicto.
-  const veredicto = (await d.rpcServicio('fn_guardar_lectura_ia', { p_id: id, p_datos: lectura, p_error: error })) as {
+  // Con la llave de servicio: solo el servidor puede guardar el veredicto.
+  const r = (await d.rpcServicio('fn_resolver_verificacion', { p_id: previa.id, p_datos: lectura, p_error: error })) as {
     veredicto: 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
     motivos: string[];
+    datos: Record<string, unknown> | null;
   };
-
-  let pago: string | null = null;
-  if (veredicto.veredicto === 'VERIFICADO') {
-    try {
-      pago = (await d.rpcUsuario('fn_confirmar_automatica', { p_id: id })) as string | null;
-    } catch {
-      pago = null; // si no se pudo, queda PENDIENTE para el asesor
-    }
-  }
-  return { estado: 'leido', veredicto: veredicto.veredicto, motivos: veredicto.motivos ?? [], pago_id: pago, confirmada: pago !== null };
+  return { verificacion_id: previa.id, veredicto: r.veredicto, motivos: r.motivos ?? [], leido: r.datos ?? null };
 }
