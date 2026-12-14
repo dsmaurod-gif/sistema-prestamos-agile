@@ -16,7 +16,7 @@ import { CONTRASENA_DEMO, firmarJwt, JWT_SECRET, LLAVE_ANON, PUERTOS, verificarJ
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LOCAL = join(RAIZ, '.local');
 const VERSION_POSTGREST = 'v16.7';
-const SCRIPTS_SQL = ['01_schema.sql', '02_funciones.sql', '03_seed_base.sql', '04_seed_demo.sql', '15_boleta.sql', '16_pago_con_voucher.sql', '18_transferencias.sql', '19_lectura_ia_voucher.sql', '20_transferencia_directa.sql'];
+const SCRIPTS_SQL = ['01_schema.sql', '02_funciones.sql', '03_seed_base.sql', '04_seed_demo.sql', '15_boleta.sql', '16_pago_con_voucher.sql', '18_transferencias.sql', '19_lectura_ia_voucher.sql', '20_transferencia_directa.sql', '27_operacion_solo_digitos.sql'];
 
 // Lo que Supabase ya trae en un proyecto nuevo (roles, auth.uid() y privilegios por defecto).
 const BASE_SUPABASE = `

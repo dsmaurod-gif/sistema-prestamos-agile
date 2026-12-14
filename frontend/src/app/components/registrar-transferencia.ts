@@ -83,7 +83,7 @@ function sumarDias(fecha: string, dias: number): string {
           </label>
           <label class="block">
             <span class="text-sm font-medium text-slate-700">N.° de operación</span>
-            <input id="inp-ref-transf" type="text" maxlength="40" placeholder="Ej. 48291736" [value]="referencia()"
+            <input id="inp-ref-transf" type="text" inputmode="numeric" maxlength="40" placeholder="Ej. 48291736" [value]="referencia()"
               (input)="cambiarReferencia($any($event.target).value)"
               class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
           </label>
@@ -207,7 +207,7 @@ export class RegistrarTransferencia {
     const ref = this.referencia().trim();
     if (ref.length < 4) return null;
     const sugerido = sugerirCanal(ref);
-    if (sugerido === 'OTRO') return 'Con letras o guiones no se puede saber el canal por el número: elíjalo manualmente.';
+    if (sugerido === 'OTRO') return null;
     const texto = sugerido === 'AGENTE' ? 'un agente' : 'la app del banco';
     const discrepa = this.canal() && this.canal() !== sugerido ? ' No coincide con lo elegido: revise el voucher.' : '';
     return `Por la cantidad de dígitos parece un pago hecho en ${texto} (es solo una sugerencia).${discrepa}`;
@@ -222,7 +222,7 @@ export class RegistrarTransferencia {
     if (this.fechaMinima() && f < this.fechaMinima()) return `El voucher no puede tener más de ${DIAS_MAX} días.`;
     const r = this.referencia().trim();
     if (r.length < 4) return 'Ingrese el número de operación.';
-    if (!/^[A-Za-z0-9-]+$/.test(r)) return 'El número de operación solo puede tener letras, números y guiones.';
+    if (!/^\d{6,12}$/.test(r)) return 'El número de operación debe tener solo números, de 6 a 12 dígitos.';
     if (!this.canal()) return 'Indique si pagó por agente o por la app del banco.';
     if (this.errorArchivo()) return 'Corrija el voucher.';
     if (!this.archivo()) return 'Adjunte el voucher: es obligatorio.';
