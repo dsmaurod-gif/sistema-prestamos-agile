@@ -2,10 +2,9 @@
 -- 25_roles_asesores.sql  ·  Roles: ADMIN, ASESOR_GENERAL (todas las sedes) y ASESOR_SEDE (uno por sucursal)
 -- Antes: ADMIN, ASESOR (veía todas las sedes) y TRABAJADOR (uno por sede, que ya se mostraba como "Asesor <Ciudad>").
 -- Ahora los trabajadores pasan a ser asesores de sede (ASESOR_SEDE) y el antiguo ASESOR pasa a ser el asesor general.
---   - El asesor de sede solo ve la cartera de su sede en /inicio (sin selector de sede). Como siempre, /prestamos
---     (historial) consulta cualquier sede.
---   - El asesor general y el administrador ven todas las sedes y pueden filtrar por cualquiera, con los colores
---     de vencimiento de la sede elegida.
+--   - Todos conservan el filtro de sede de /inicio y /prestamos. El asesor de sede arranca en su sede; el asesor
+--     general y el administrador arrancan en todas las sedes.
+--   - Al elegir otra sede se ven los colores de vencimiento de esa sede (antes solo se veia el rojo).
 -- No cambia correos, contrasenas ni vinculos con Supabase Auth: los mismos usuarios siguen entrando igual.
 -- Re-ejecutable. Se ejecuta UNA vez en Supabase (SQL Editor), despues de 24.
 -- =====================================================================
@@ -36,7 +35,7 @@ begin
 end
 $migracion$;
 
--- 3) Cartera de /inicio: el administrador tambien puede elegir otra sede (antes solo el asesor)
+-- 3) Cartera de /inicio: cualquier rol puede ver otra sede o todas, con sus colores (antes lo rechazaba salvo el asesor)
 create or replace function fn_cartera_inicio(p_sede int default null, p_todas boolean default false, p_mes date default null)
 returns table (bloque text, color text, prestamo_id uuid, cliente_id uuid, dni text, nombres text,
                apellidos text, sede_id int, sede text, cuota_numero int, fecha_vencimiento date,
@@ -53,9 +52,7 @@ declare
   v_todas boolean := coalesce(p_todas, false);
   v_sede int := coalesce(p_sede, v_t.sede_id);
 begin
-  if v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') and (v_todas or v_sede <> v_t.sede_id) then
-    raise exception 'Solo el asesor general o el administrador pueden ver la cartera de otras sedes.';
-  end if;
+  -- Cualquier asesor puede ver la cartera de su sede, de otra o de todas (p_sede / p_todas).
   perform fn_actualizar_estados();
 
   return query

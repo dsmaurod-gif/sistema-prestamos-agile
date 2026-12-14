@@ -472,7 +472,7 @@ drop trigger if exists trg_cliente_inmutable on clientes;
 -- Color: ROJO (moroso) > AMARILLO (vence hoy) > VERDE (resto de la semana lun-dom) > NEUTRO (resto del mes).
 --        Amarillo y verde solo existen en el mes actual; en los demás meses todo es NEUTRO (vigente).
 -- Los estados se calculan con la fecha de hoy, no con la del mes que se mira.
--- Sede: la del usuario; solo el ASESOR_GENERAL y el ADMIN pueden pedir otra (p_sede) o todas (p_todas).
+-- Sede: la del usuario por defecto; cualquier rol puede pedir otra (p_sede) o todas (p_todas).
 drop function if exists fn_cartera_inicio(int, boolean);
 create or replace function fn_cartera_inicio(p_sede int default null, p_todas boolean default false, p_mes date default null)
 returns table (bloque text, color text, prestamo_id uuid, cliente_id uuid, dni text, nombres text,
@@ -490,9 +490,7 @@ declare
   v_todas boolean := coalesce(p_todas, false);
   v_sede int := coalesce(p_sede, v_t.sede_id);
 begin
-  if v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') and (v_todas or v_sede <> v_t.sede_id) then
-    raise exception 'Solo el asesor general o el administrador pueden ver la cartera de otras sedes.';
-  end if;
+  -- Cualquier asesor puede ver la cartera de su sede, de otra o de todas (p_sede / p_todas).
   perform fn_actualizar_estados();
 
   return query

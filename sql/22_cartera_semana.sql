@@ -19,9 +19,7 @@ declare
   v_todas boolean := coalesce(p_todas, false);
   v_sede int := coalesce(p_sede, v_t.sede_id);
 begin
-  if v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') and (v_todas or v_sede <> v_t.sede_id) then
-    raise exception 'Solo el asesor general o el administrador pueden ver la cartera de otras sedes.';
-  end if;
+  -- Cualquier asesor puede ver la cartera de su sede, de otra o de todas (p_sede / p_todas).
   perform fn_actualizar_estados();
 
   return query
