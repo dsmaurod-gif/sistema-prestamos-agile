@@ -1,14 +1,8 @@
 import { expect } from '@playwright/test';
-import { Cuando } from './comunes.mjs';
+import { Cuando, Entonces, registrarCliente } from './comunes.mjs';
 
 Cuando('registro al cliente con DNI {string}, nombres {string} y apellidos {string}', async ({ page }, dni, nombres, apellidos) => {
-  await page.goto('/clientes');
-  await page.getByRole('button', { name: '+ Registrar' }).click();
-  await page.locator('#inp-dni').fill(dni);
-  await page.locator('#inp-caducidad').fill('2032-01-01');
-  await page.locator('#inp-nombres').fill(nombres);
-  await page.locator('#inp-apellidos').fill(apellidos);
-  await page.locator('#inp-telefono').fill('987654321');
+  await registrarCliente(page, dni, nombres, apellidos);
   await page.getByRole('button', { name: 'Registrar cliente' }).click();
   await expect(page).toHaveURL(/\/clientes\/[0-9a-f-]{36}$/);
 });
@@ -41,4 +35,34 @@ Cuando('pulso "Nuevo préstamo" en la ficha del cliente', async ({ page }) => {
 Cuando('apruebo el préstamo con la conformidad del cliente', async ({ page }) => {
   await page.getByLabel(/El cliente está conforme/).check();
   await page.getByRole('button', { name: 'Aprobar préstamo' }).click();
+});
+
+Cuando('consulto el DNI {string} en RENIEC y registro al cliente {string} {string}', async ({ page }, dni, nombres, apellidos) => {
+  await registrarCliente(page, dni, nombres, apellidos, { servicio: 'reniec' });
+  await expect(page.locator('#inp-nombres')).toBeDisabled();
+  await expect(page.locator('#inp-apellidos')).toBeDisabled();
+  await expect(page.locator('#inp-nombres')).toHaveValue(nombres.toUpperCase());
+  await page.getByRole('button', { name: 'Registrar cliente' }).click();
+  await expect(page).toHaveURL(/\/clientes\/[0-9a-f-]{36}$/);
+});
+
+Cuando('registro al cliente con DNI {string} y RUC {string} que SUNAT informa {string} y {string}', async ({ page }, dni, ruc, estado, condicion) => {
+  await page.route('**/functions/v1/consultar-ruc', (ruta) =>
+    ruta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ existe: true, ruc, razon_social: 'COMERCIAL DEMO SAC', estado, condicion }) }),
+  );
+  await registrarCliente(page, dni, 'Rosa', 'Vega Luna', { servicio: 'reniec' });
+  await page.locator('#modo-ruc').click();
+  await page.locator('#inp-ruc').fill(ruc);
+  await page.locator('#btn-consultar-ruc').click();
+  await page.locator('#datos-ruc').waitFor();
+});
+
+Entonces('no puedo registrar al cliente', async ({ page }) => {
+  await expect(page.locator('#aviso-ruc')).toContainText('ACTIVO y HABIDO');
+  await expect(page.getByRole('button', { name: 'Registrar cliente' })).toBeDisabled();
+});
+
+Cuando('registro al cliente', async ({ page }) => {
+  await page.getByRole('button', { name: 'Registrar cliente' }).click();
+  await expect(page).toHaveURL(/\/clientes\/[0-9a-f-]{36}$/);
 });

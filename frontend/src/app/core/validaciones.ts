@@ -60,6 +60,12 @@ export function errorDni(valor: string): string | null {
   return valor && valor.length !== 8 ? 'El DNI debe tener exactamente 8 dígitos.' : null;
 }
 
+export function errorRuc(valor: string): string | null {
+  if (!valor) return null;
+  if (valor.length >= 2 && !/^(10|20)/.test(valor)) return 'El RUC debe empezar con 10 o 20.';
+  return valor.length !== 11 ? 'El RUC debe tener exactamente 11 dígitos.' : null;
+}
+
 export function errorTelefono(valor: string): string | null {
   if (!valor) return null;
   if (!valor.startsWith('9')) return 'El teléfono debe empezar con 9.';

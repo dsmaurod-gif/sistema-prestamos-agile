@@ -11,6 +11,25 @@ Característica: Registro de clientes y préstamos
     Entonces veo el texto "PAREDES SOTO, LUCÍA"
     Y veo el texto "Al día"
 
+  Escenario: Con RENIEC los nombres vienen bloqueados y el cliente queda verificado
+    Cuando consulto el DNI "45678920" en RENIEC y registro al cliente "Lucía" "Paredes Soto"
+    Entonces veo el texto "PAREDES SOTO, LUCÍA"
+    Y veo el texto "Verificada en RENIEC"
+
+  Escenario: Sin servicio de RENIEC el cliente se registra a mano y queda no verificado
+    Cuando registro al cliente con DNI "45678921", nombres "Mario" y apellidos "Quispe Rojas"
+    Entonces veo el texto "Ingreso manual (no verificada)"
+
+  Escenario: Registrar un cliente con RUC activo y habido
+    Cuando registro al cliente con DNI "45678922" y RUC "20601030013" que SUNAT informa "ACTIVO" y "HABIDO"
+    Y registro al cliente
+    Entonces veo el texto "COMERCIAL DEMO SAC"
+    Y veo el texto "20601030013"
+
+  Escenario: Un RUC que no está activo y habido se rechaza
+    Cuando registro al cliente con DNI "45678923" y RUC "20601030013" que SUNAT informa "BAJA" y "NO HABIDO"
+    Entonces no puedo registrar al cliente
+
   Escenario: Buscar un cliente por DNI abre su ficha
     Cuando busco al cliente "70000001"
     Entonces veo el texto "RAMIREZ TORRES, CARLOS"

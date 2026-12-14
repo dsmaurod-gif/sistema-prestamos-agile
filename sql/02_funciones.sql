@@ -201,10 +201,14 @@ begin
 end $$;
 
 -- ---------- Registrar cliente (HU-03, HU-04) ----------
+drop function if exists fn_registrar_cliente(text,text,text,text,text,date);
 create or replace function fn_registrar_cliente(
-  p_dni text, p_nombres text, p_apellidos text, p_telefono text, p_direccion text, p_dni_caducidad date)
+  p_dni text, p_nombres text, p_apellidos text, p_telefono text, p_direccion text, p_dni_caducidad date,
+  p_verificado boolean default false, p_ruc text default null, p_razon_social text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_t trabajadores%rowtype := fn_sesion(); v_id uuid; v_existe uuid;
+        v_ruc text := nullif(trim(p_ruc), '');
+        v_rs  text := nullif(upper(regexp_replace(trim(coalesce(p_razon_social,'')), '\s+', ' ', 'g')), '');
 begin
 
   if p_dni is null or p_dni !~ '^[0-9]{8}$' then
@@ -216,14 +220,32 @@ begin
   if p_dni_caducidad < fn_fecha_hoy() then
     raise exception 'El DNI no está vigente (caducó el %).', to_char(p_dni_caducidad, 'DD/MM/YYYY');
   end if;
+
+  -- RUC opcional: el cliente se sigue identificando por DNI (el RUC no sustituye al DNI)
+  if v_ruc is not null then
+    if v_ruc !~ '^[0-9]{11}$' then
+      raise exception 'El RUC debe tener exactamente 11 dígitos numéricos.';
+    end if;
+    if v_ruc !~ '^(10|20)' then
+      raise exception 'El RUC debe empezar con 10 (persona natural) o 20 (persona jurídica).';
+    end if;
+    if v_rs is null then
+      raise exception 'Con RUC debe indicar la razón social.';
+    end if;
+  elsif v_rs is not null then
+    raise exception 'La razón social solo se registra junto con el RUC.';
+  end if;
+
   select id into v_existe from clientes where dni = p_dni;
   if found then raise exception 'Ya existe un cliente registrado con el DNI %.', p_dni; end if;
 
-  insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, direccion, sede_registro_id, creado_por)
+  insert into clientes (dni, dni_caducidad, nombres, apellidos, telefono, direccion, nombre_verificado,
+                        ruc, razon_social, sede_registro_id, creado_por)
   values (p_dni, p_dni_caducidad,
           upper(regexp_replace(trim(p_nombres),   '\s+', ' ', 'g')),
           upper(regexp_replace(trim(p_apellidos), '\s+', ' ', 'g')),
-          trim(p_telefono), nullif(trim(p_direccion), ''), v_t.sede_id, v_t.id)
+          trim(p_telefono), nullif(trim(p_direccion), ''), coalesce(p_verificado, false),
+          v_ruc, v_rs, v_t.sede_id, v_t.id)
   returning id into v_id;
 
   return v_id;
@@ -580,7 +602,18 @@ begin
    limit greatest(coalesce(p_limite, 200), 1);
 end $$;
 
-drop function if exists tg_cliente_inmutable();
+-- Un cliente verificado en RENIEC no puede cambiar de nombre ni de DNI
+create or replace function tg_cliente_inmutable() returns trigger language plpgsql as $$
+begin
+  if old.nombre_verificado and (new.nombres is distinct from old.nombres
+        or new.apellidos is distinct from old.apellidos or new.dni is distinct from old.dni) then
+    raise exception 'El nombre y el DNI de un cliente verificado no pueden modificarse.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_cliente_inmutable on clientes;
+create trigger trg_cliente_inmutable before update on clientes
+  for each row execute function tg_cliente_inmutable();
 
 create or replace function tg_prestamo_inmutable() returns trigger language plpgsql as $$
 begin

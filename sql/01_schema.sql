@@ -37,6 +37,9 @@ create table clientes (
   apellidos            text not null check (apellidos ~ '^[^0-9]+$' and length(trim(apellidos)) > 0),
   telefono             text not null check (telefono ~ '^[0-9+ ]{7,15}$'),
   direccion            text,
+  nombre_verificado    boolean not null default false,  -- true = nombres y apellidos traídos de RENIEC (quedan bloqueados)
+  ruc                  text check (ruc ~ '^[0-9]{11}$'), -- opcional: RUC consultado en SUNAT (ACTIVO y HABIDO)
+  razon_social         text,
   estado               text not null default 'AL_DIA' check (estado in ('AL_DIA','MOROSO','EXTRAJUDICIAL')),
   fecha_moroso         date,
   fecha_extrajudicial  date,
@@ -46,6 +49,7 @@ create table clientes (
 );
 create index ix_clientes_nombre on clientes (apellidos, nombres);
 create index ix_clientes_estado on clientes (estado);
+create index ix_clientes_ruc on clientes (ruc) where ruc is not null;
 
 create table prestamos (
   id                uuid primary key default gen_random_uuid(),

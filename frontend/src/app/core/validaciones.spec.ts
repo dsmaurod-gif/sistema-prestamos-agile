@@ -1,5 +1,6 @@
 import {
   errorDni,
+  errorRuc,
   errorTelefono,
   limpiarMonto,
   limpiarNombre,
@@ -32,6 +33,13 @@ describe('validaciones de formularios', () => {
     expect(limpiarMonto('0,5')).toBe('0.5');
     expect(limpiarMonto('0.019')).toBe('0.01');
     expect(limpiarMonto('12a3.4.5')).toBe('123.45');
+  });
+
+  it('errorRuc', () => {
+    expect(errorRuc('')).toBeNull();
+    expect(errorRuc('30')).toMatch(/10 o 20/);
+    expect(errorRuc('2060')).toMatch(/11 dígitos/);
+    expect(errorRuc('20601030013')).toBeNull();
   });
 
   it('errorDni y errorTelefono', () => {
