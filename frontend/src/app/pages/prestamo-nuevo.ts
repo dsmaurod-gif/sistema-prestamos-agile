@@ -2,6 +2,7 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { ActivatedRoute, Router } from '@angular/router';
 import { Cliente, EvaluacionPrestamo } from '../core/contrato';
 import { formatearFecha, formatearMonto } from '../core/formato';
+import { porcentajeIgv, separarIgv } from '../core/igv';
 import { mensajeDeError } from '../core/supabase';
 import {
   bloquearNoEnteros,
@@ -232,7 +233,11 @@ import { PrestamosService } from '../services/prestamos.service';
               <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs text-slate-500">Monto máximo</dt><dd class="mt-1 text-lg font-bold text-slate-900">{{ montoTexto(informe.monto_maximo) }}</dd></div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Primera cuota</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.primera_cuota) }}</dd></div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total a pagar</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_a_pagar) }}</dd></div>
-              <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total de intereses</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_intereses) }}</dd></div>
+              <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Total de intereses</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ montoTexto(informe.total_intereses) }}</dd>
+                @if (igvTasa() > 0 && informe.total_intereses !== null) {
+                  <dd class="mt-0.5 text-xs text-vino-700">Incluye IGV {{ igvPorcentaje() }} %: {{ igvDeIntereses(informe.total_intereses) }}</dd>
+                }
+              </div>
               <div class="rounded-xl bg-vino-50 p-4"><dt class="text-xs text-vino-700">Primer vencimiento</dt><dd class="mt-1 text-lg font-bold text-vino-900">{{ fechaTexto(informe.primer_vencimiento) }}</dd></div>
             </dl>
 
@@ -429,12 +434,17 @@ export class PrestamoNuevo implements OnInit, OnDestroy {
     this.evaluacion.set(null);
     this.reiniciarAprobacion();
     try {
-      this.evaluacion.set(await this.prestamos.evaluar({
+      const [evaluacion, igv] = await Promise.all([
+        this.prestamos.evaluar({
           p_cliente: cliente.id,
           p_monto: monto,
           p_plazo: plazo,
           p_fecha_desembolso: this.fechaDesembolso(),
-        }));
+        }),
+        this.prestamos.igvVigente(),
+      ]);
+      this.igvTasa.set(igv);
+      this.evaluacion.set(evaluacion);
     } catch (error) {
       this.errorEvaluacion.set(mensajeDeError(error));
     } finally {
@@ -480,6 +490,18 @@ export class PrestamoNuevo implements OnInit, OnDestroy {
     this.clienteConforme.set(false);
     this.prestamoCreado.set(null);
     this.errorAprobacion.set(null);
+  }
+
+  /** EXPERIMENTO (sql/28): IGV de la cuota de un préstamo nuevo; 0 = sin IGV en la cuota. */
+  protected readonly igvTasa = signal(0);
+
+  /** Parte de los intereses que es IGV (los intereses del informe ya lo incluyen). */
+  protected igvDeIntereses(total: number | null): string {
+    return formatearMonto(separarIgv(total ?? 0, this.igvTasa()).igv);
+  }
+
+  protected igvPorcentaje(): string {
+    return porcentajeIgv(this.igvTasa());
   }
 
   protected montoTexto(valor: number | null): string {

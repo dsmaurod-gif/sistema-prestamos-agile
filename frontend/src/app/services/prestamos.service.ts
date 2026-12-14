@@ -33,6 +33,15 @@ export class PrestamosService {
     return rpc(this.db, 'fn_aprobar_prestamo', datos);
   }
 
+  /** EXPERIMENTO (sql/28): IGV que se cobra en la cuota de un préstamo nuevo (0 si no aplica o no está el script). */
+  async igvVigente(): Promise<number> {
+    try {
+      return Number(await rpc(this.db, 'fn_igv_vigente', {})) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
   /** fn_fecha_hoy → fecha operativa del sistema ('AAAA-MM-DD'). */
   async fechaSistema(): Promise<string> {
     return rpc(this.db, 'fn_fecha_hoy', {});
