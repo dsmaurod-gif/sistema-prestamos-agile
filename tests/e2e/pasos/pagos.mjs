@@ -35,6 +35,20 @@ Entonces('veo la ventana de confirmación del pago con el medio {string}', async
   await expect(ventana).toContainText(`Medio de pago: ${medio}`);
 });
 
+Cuando('abro el comprobante del pago', async ({ page }) => {
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ver comprobante' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  const ventana = page.getByRole('dialog', { name: 'Comprobante de pago' });
+  await expect(ventana).toBeVisible();
+  await expect(ventana.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
+  await expect(ventana.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+});
+
+Cuando('cierro el comprobante', async ({ page }) => {
+  await page.locator('#btn-cerrar-comprobante').click();
+  await expect(page.getByRole('dialog', { name: 'Comprobante de pago' })).toBeHidden();
+});
+
 Cuando('acepto la confirmación del pago', async ({ page }) => {
   await page.getByRole('button', { name: 'Aceptar' }).click();
   await expect(page.getByRole('alertdialog')).toBeHidden();

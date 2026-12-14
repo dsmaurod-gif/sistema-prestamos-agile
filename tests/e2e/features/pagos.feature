@@ -13,7 +13,7 @@ Característica: Registro de pagos y comprobante
     Y elijo el medio de pago "Efectivo"
     Y registro el pago
     Entonces veo la ventana de confirmación del pago con el medio "Efectivo"
-    Cuando acepto la confirmación del pago
+    Cuando abro el comprobante del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y veo el texto "Amortización"
     Y veo el texto "Efectivo"
@@ -28,7 +28,7 @@ Característica: Registro de pagos y comprobante
     Y elijo el medio de pago "Efectivo"
     Y registro el pago
     Entonces veo la ventana de confirmación del pago con el medio "Efectivo"
-    Cuando acepto la confirmación del pago
+    Cuando abro el comprobante del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y veo el texto "Pago total"
     Y veo el texto "Efectivo"

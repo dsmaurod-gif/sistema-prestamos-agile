@@ -25,7 +25,7 @@ Característica: Transferencias con voucher
     Y adjunto el voucher de la transferencia
     Y registro la transferencia
     Entonces veo la ventana de confirmación del pago con el medio "Transferencia"
-    Cuando acepto la confirmación del pago
+    Cuando abro el comprobante del pago
     Entonces veo el texto "BOLETA DE VENTA ELECTRÓNICA"
     Y el comprobante muestra el voucher adjunto
 
