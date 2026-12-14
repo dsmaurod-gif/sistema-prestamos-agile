@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { funcion, resultado, SUPABASE } from '../core/supabase';
-import { CanalTransferencia, ConfigLecturaIA, EstadoTransferencia, FechaISO, ResultadoVerificacion, Transferencia, Uuid } from '../core/contrato';
+import { CanalTransferencia, ConfigLecturaIA, FechaISO, ResultadoVerificacion, Uuid } from '../core/contrato';
 
 export interface NuevaTransferencia {
   prestamo: Uuid;
@@ -17,15 +17,15 @@ export interface ArchivoVoucher {
   base64: string;
 }
 
-/** Transferencias y depósitos en agente: se registran con su voucher y esperan confirmación. */
+/** Transferencias y depósitos en agente: se registran como pago al instante, con su voucher. */
 @Injectable({ providedIn: 'root' })
 export class TransferenciasService {
   private readonly db = inject(SUPABASE);
 
-  /** Queda PENDIENTE; todavía no es un pago. */
-  async registrar(n: NuevaTransferencia): Promise<Uuid> {
+  /** Registra el pago de inmediato (con la fecha del voucher) y devuelve el id del pago. Con la IA activa exige la verificación previa. */
+  async registrarPago(n: NuevaTransferencia): Promise<Uuid> {
     return resultado<Uuid>(
-      await this.db.rpc('fn_registrar_transferencia', {
+      await this.db.rpc('fn_registrar_pago_transferencia', {
         p_prestamo: n.prestamo,
         p_monto: n.monto,
         p_fecha_operacion: n.fecha,
@@ -41,7 +41,7 @@ export class TransferenciasService {
     try {
       return resultado<ConfigLecturaIA>(await this.db.rpc('fn_config_lectura_ia'));
     } catch {
-      return { activa: false, automatica: false, monto_max_auto: 0 };
+      return { activa: false };
     }
   }
 
@@ -59,29 +59,7 @@ export class TransferenciasService {
     });
   }
 
-  /** Confirma sola una transferencia verificada por la IA (si el parámetro está activo y no pasa el tope). null = sigue pendiente. */
-  async confirmarAutomatica(id: Uuid): Promise<Uuid | null> {
-    try {
-      return resultado<Uuid | null>(await this.db.rpc('fn_confirmar_automatica', { p_id: id }));
-    } catch {
-      return null;
-    }
-  }
-
-  async listar(estado: EstadoTransferencia | null, sede: number | null): Promise<Transferencia[]> {
-    return resultado<Transferencia[]>(await this.db.rpc('fn_listar_transferencias', { p_estado: estado, p_sede: sede }));
-  }
-
   async voucher(id: Uuid): Promise<ArchivoVoucher> {
     return resultado<ArchivoVoucher>(await this.db.rpc('fn_voucher_transferencia', { p_id: id }));
-  }
-
-  /** Asesor o administrador: registra el pago con la fecha del voucher y devuelve el id del pago. */
-  async confirmar(id: Uuid): Promise<Uuid> {
-    return resultado<Uuid>(await this.db.rpc('fn_confirmar_transferencia', { p_id: id }));
-  }
-
-  async rechazar(id: Uuid, motivo: string): Promise<void> {
-    resultado(await this.db.rpc('fn_rechazar_transferencia', { p_id: id, p_motivo: motivo }));
   }
 }

@@ -117,7 +117,7 @@ export interface Comprobante {
   /** N.° de operación del voucher; solo en pagos registrados con la fecha de su voucher. */
   referencia?: string | null;
   /** Si el pago viene de una transferencia confirmada (sql/18): su canal y el tipo de su voucher. */
-  transferencia?: { id: Uuid; canal: CanalTransferencia; estado: EstadoTransferencia; voucher_mime: string; verificado_ia?: boolean; automatica?: boolean } | null;
+  transferencia?: { id: Uuid; canal: CanalTransferencia; estado: EstadoTransferencia; voucher_mime: string; verificado_ia?: boolean | null } | null;
   /** Solo lo trae fn_boleta (sql/15_boleta.sql): emisor y reparto tributario del pago. */
   boleta?: DatosBoleta;
 }
@@ -361,35 +361,9 @@ export interface Parametro {
   nota: string | null;
 }
 
-/** Transferencia o depósito en agente que espera confirmación (sql/18_transferencias.sql). */
+/** Transferencia o depósito en agente: se registra como pago con su voucher (sql/18 a 20). */
 export type CanalTransferencia = 'AGENTE' | 'APP_BANCO' | 'OTRO';
 export type EstadoTransferencia = 'PENDIENTE' | 'REALIZADO' | 'RECHAZADO';
-
-export interface Transferencia {
-  id: Uuid;
-  prestamo_id: Uuid;
-  estado: EstadoTransferencia;
-  monto: number;
-  fecha_operacion: FechaISO;
-  referencia: string;
-  canal: CanalTransferencia;
-  canal_sugerido: CanalTransferencia;
-  voucher_mime: string;
-  cliente: string;
-  dni: string;
-  sede: string;
-  registrado_por: string;
-  registrado_en: string;
-  resuelto_por: string | null;
-  resuelto_en: string | null;
-  motivo_rechazo: string | null;
-  pago_id: Uuid | null;
-  /** Lectura del voucher con IA (sql/19_lectura_ia_voucher.sql); null si no se leyó. */
-  ia_veredicto: VeredictoIA | null;
-  ia_motivos: string[];
-  ia_datos: { monto?: number | null; fecha?: string | null; numero_operacion?: string | null; destinatario?: string | null; confianza?: number | null } | null;
-  confirmada_auto: boolean;
-}
 
 /** VERIFICADO: todo coincide. REVISAR: hay diferencias o algo no se pudo comprobar. SIN_VERIFICAR: no se pudo leer. */
 export type VeredictoIA = 'VERIFICADO' | 'REVISAR' | 'SIN_VERIFICAR';
@@ -403,9 +377,7 @@ export interface ResultadoVerificacion {
   leido: { monto?: number | null; fecha?: string | null; numero_operacion?: string | null; destinatario?: string | null } | null;
 }
 
-/** fn_config_lectura_ia: si la IA debe verificar el voucher antes de registrar y si se confirma sola. */
+/** fn_config_lectura_ia: si la IA debe verificar el voucher antes de registrar la transferencia. */
 export interface ConfigLecturaIA {
   activa: boolean;
-  automatica: boolean;
-  monto_max_auto: number;
 }

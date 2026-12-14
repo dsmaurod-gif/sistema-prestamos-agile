@@ -26,30 +26,6 @@ Cuando('registro la transferencia', async ({ page }) => {
   await page.locator('#btn-registrar-transferencia').click();
 });
 
-Cuando('abro la lista de transferencias', async ({ page }) => {
-  await page.goto('/transferencias');
-  await expect(page.getByRole('heading', { name: 'Transferencias' })).toBeVisible();
-});
-
-Cuando('abro el filtro de rechazadas', async ({ page }) => {
-  await page.locator('#filtro-RECHAZADO').click();
-});
-
-Cuando('confirmo la primera transferencia pendiente', async ({ page }) => {
-  await page.locator('.btn-confirmar').first().click();
-});
-
-Cuando('rechazo la primera transferencia pendiente con el motivo {string}', async ({ page }, motivo) => {
-  await page.locator('.btn-rechazar').first().click();
-  await page.locator('#txt-motivo-rechazo').fill(motivo);
-  await page.locator('#btn-confirmar-rechazo').click();
-});
-
-Entonces('en la lista hay una transferencia {string} por el número {string}', async ({ page }, estado, numero) => {
-  const fila = page.locator('tbody tr', { hasText: numero });
-  await expect(fila).toContainText(estado);
-});
-
 Entonces('el comprobante muestra el voucher adjunto', async ({ page }) => {
   await expect(page.locator('#voucher-adjunto img')).toBeVisible();
 });

@@ -1,11 +1,15 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { ComprobantePago } from './comprobante-pago';
 import { CanalTransferencia, ConfigLecturaIA, FechaISO, ResultadoVerificacion, Uuid } from '../core/contrato';
 import { mensajeDeError } from '../core/supabase';
 import { PrestamosService } from '../services/prestamos.service';
 import { TransferenciasService } from '../services/transferencias.service';
 import { Icono } from './icono';
+
+export interface TransferenciaRegistrada {
+  pagoId: Uuid;
+  monto: number;
+  detalle: string;
+}
 
 const DIAS_MAX = 7;
 const MAX_KB = 3072;
@@ -51,46 +55,18 @@ function sumarDias(fecha: string, dias: number): string {
 }
 
 /**
- * Registro de una transferencia o depósito en agente que el cliente hizo por su cuenta.
- * Pide N.° de operación, fecha, monto y el voucher (obligatorio). Queda PENDIENTE hasta que un asesor la confirme.
+ * Pago por transferencia o depósito en agente que el cliente hizo por su cuenta (parte de «Registrar pago»).
+ * Pide N.° de operación, fecha, monto y el voucher (obligatorio). Con la IA activa, el voucher se verifica ANTES y solo
+ * entonces se habilita el registro. Al registrar, el pago queda hecho de inmediato y el padre muestra su comprobante.
  */
 @Component({
   selector: 'app-registrar-transferencia',
-  imports: [RouterLink, Icono, ComprobantePago],
+  imports: [Icono],
   template: `
-    @if (registrada()) {
-      <div id="transferencia-registrada" class="space-y-2 rounded-xl border p-4" role="status"
-        [class]="confirmada() ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'">
-        @if (confirmada()) {
-          <p class="flex items-center gap-2 font-semibold text-emerald-900"><app-icono nombre="reloj" class="h-5 w-5" /> Pago registrado: el voucher fue verificado con IA</p>
-          <p class="text-sm text-emerald-900">
-            Monto, fecha, número de operación y destinatario coinciden. El pago ya figura en la cuenta del cliente
-            (marcado como automático, un asesor puede revisarlo). Este es su comprobante:
-          </p>
-          @if (pagoAuto(); as pago) {
-            <div class="rounded-xl bg-white p-3"><app-comprobante-pago [pagoId]="pago" /></div>
-          }
-        } @else {
-          <p class="flex items-center gap-2 font-semibold text-amber-900"><app-icono nombre="reloj" class="h-5 w-5" /> Transferencia registrada: PENDIENTE de confirmación</p>
-          <p class="text-sm text-amber-900">
-            Aún no es un pago: la deuda del cliente no cambia hasta que un asesor o administrador la confirme.
-            Al confirmarla se registra el pago con la fecha del voucher y se emite el comprobante.
-          </p>
-          @if (config().activa) {
-            <p id="lectura-ia-verificado" class="text-sm font-medium text-emerald-800">Voucher verificado con IA: todo coincide. Un asesor solo debe confirmarla.</p>
-          }
-        }
-        <div class="flex flex-wrap gap-2">
-          <a routerLink="/transferencias" class="rounded-xl bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800">Ver transferencias</a>
-          <button type="button" id="btn-otra-transferencia" (click)="registrada.set(false)"
-            class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Registrar otra</button>
-        </div>
-      </div>
-    } @else {
       <div class="space-y-4 rounded-xl border border-vino-200 bg-vino-50/40 p-4">
         <p class="text-sm text-slate-700">
           El cliente transfirió o depositó en un agente por su cuenta. Registre los datos de su voucher: el pago
-          queda <strong>pendiente</strong> hasta que se confirme.
+          se registra <strong>de inmediato</strong> y se emite su comprobante.
         </p>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block">
@@ -161,7 +137,7 @@ function sumarDias(fecha: string, dias: number): string {
                     <ul class="list-disc pl-5">
                       @for (m of v.motivos; track m) { <li>{{ m }}</li> }
                     </ul>
-                    <p class="mt-1 text-xs">{{ v.veredicto === 'REVISAR' ? 'Corrija los datos o adjunte el voucher correcto y verifique de nuevo.' : 'Puede intentarlo otra vez.' }}</p>
+                    <p class="mt-1 text-xs">{{ v.veredicto === 'REVISAR' ? 'Corrija los datos o adjunte el voucher correcto y verifique de nuevo.' : 'Intente de nuevo; si el problema continúa, use otro medio de pago.' }}</p>
                   </div>
                 }
               }
@@ -174,13 +150,15 @@ function sumarDias(fecha: string, dias: number): string {
         }
         <button type="button" id="btn-registrar-transferencia" (click)="registrar()" [disabled]="!!motivoInvalido() || guardando() || bloqueadoPorIA()"
           class="rounded-md bg-vino-700 px-4 py-2 text-sm font-medium text-white hover:bg-vino-800 disabled:cursor-not-allowed disabled:opacity-50">
-          {{ guardando() ? 'Registrando…' : 'Registrar transferencia (queda pendiente)' }}
+          {{ guardando() ? 'Registrando…' : 'Registrar pago' }}
         </button>
         @if (bloqueadoPorIA() && !motivoInvalido()) {
           <p class="text-xs text-slate-500">El registro se habilita cuando la IA verifica el voucher.</p>
         }
+        @if (configLista() && !config().activa) {
+          <p id="aviso-sin-ia" class="text-xs text-slate-500">La verificación del voucher con IA está desactivada: el pago se registrará sin verificar.</p>
+        }
       </div>
-    }
   `,
 })
 export class RegistrarTransferencia {
@@ -190,7 +168,8 @@ export class RegistrarTransferencia {
   readonly prestamoId = input.required<Uuid>();
   /** Cuota que se sugiere cubrir (para rellenar el monto). */
   readonly montoSugerido = input<number | null>(null);
-  readonly registradaTransferencia = output<Uuid>();
+  /** El pago ya quedó registrado: el padre muestra la confirmación y el comprobante. */
+  readonly registrado = output<TransferenciaRegistrada>();
 
   protected readonly canales = (Object.keys(TEXTO_CANAL) as CanalTransferencia[]).map((valor) => ({ valor, texto: TEXTO_CANAL[valor] }));
   protected readonly hoy = signal('');
@@ -204,11 +183,8 @@ export class RegistrarTransferencia {
   protected readonly errorArchivo = signal<string | null>(null);
   protected readonly guardando = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly registrada = signal(false);
-  protected readonly confirmada = signal(false);
-  /** Pago registrado por la confirmación automática: se muestra su comprobante de inmediato. */
-  protected readonly pagoAuto = signal<Uuid | null>(null);
-  protected readonly config = signal<ConfigLecturaIA>({ activa: false, automatica: false, monto_max_auto: 0 });
+  protected readonly config = signal<ConfigLecturaIA>({ activa: false });
+  protected readonly configLista = signal(false);
   protected readonly verificando = signal(false);
   protected readonly verificacion = signal<ResultadoVerificacion | null>(null);
   /** Datos y archivo con los que se pidió la verificación: si algo cambia, ya no vale. */
@@ -262,7 +238,10 @@ export class RegistrarTransferencia {
       const sugerido = this.montoSugerido();
       if (sugerido && !untracked(() => this.monto())) this.monto.set(sugerido.toFixed(2));
     });
-    void this.servicio.configLectura().then((c) => this.config.set(c));
+    void this.servicio.configLectura().then((c) => {
+      this.config.set(c);
+      this.configLista.set(true);
+    });
     void this.prestamos
       .fechaSistema()
       .then((f) => {
@@ -323,7 +302,7 @@ export class RegistrarTransferencia {
     this.guardando.set(true);
     this.error.set(null);
     try {
-      const id = await this.servicio.registrar({
+      const pagoId = await this.servicio.registrarPago({
         prestamo: this.prestamoId(),
         monto: Number(this.monto()),
         fecha: this.fecha() as FechaISO,
@@ -331,13 +310,10 @@ export class RegistrarTransferencia {
         canal,
         voucherBase64: await aBase64(f),
       });
-      // Ya verificada por la IA: si está activa la confirmación automática (y no pasa el tope), el pago se registra sola
-      const pago = this.config().activa && this.config().automatica ? await this.servicio.confirmarAutomatica(id) : null;
-      this.confirmada.set(pago !== null);
-      this.pagoAuto.set(pago);
-      this.registrada.set(true);
-      this.reiniciar(false);
-      this.registradaTransferencia.emit(id);
+      const [a, m, d] = this.fecha().split('-');
+      const aviso = { pagoId, monto: Number(this.monto()), detalle: `Voucher del ${d}/${m}/${a} · Operación ${this.referencia().trim()}` };
+      this.reiniciar();
+      this.registrado.emit(aviso);
     } catch (e) {
       this.error.set(mensajeDeError(e));
     } finally {
@@ -382,7 +358,7 @@ export class RegistrarTransferencia {
     this.vistaPrevia.set(null);
   }
 
-  private reiniciar(quitarAviso = true): void {
+  private reiniciar(): void {
     this.liberarVista();
     this.monto.set('');
     this.fecha.set(this.hoy());
@@ -394,10 +370,6 @@ export class RegistrarTransferencia {
     this.error.set(null);
     this.verificacion.set(null);
     this.claveVerificada.set('');
-    if (quitarAviso) {
-      this.registrada.set(false);
-      this.confirmada.set(false);
-      this.pagoAuto.set(null);
-    }
+
   }
 }

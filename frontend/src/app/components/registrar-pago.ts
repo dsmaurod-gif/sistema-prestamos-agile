@@ -6,7 +6,7 @@ import { TEXTO_MEDIO_PAGO } from '../core/boleta';
 import { montoExigible, PagosService, sumarMontos } from '../services/pagos.service';
 import { CobrosService } from '../services/cobros.service';
 import { PrestamosService } from '../services/prestamos.service';
-import { RegistrarTransferencia } from './registrar-transferencia';
+import { RegistrarTransferencia, TransferenciaRegistrada } from './registrar-transferencia';
 import { Aviso } from './aviso';
 import { CobroYape } from './cobro-yape';
 import { ComprobantePago } from './comprobante-pago';
@@ -159,7 +159,7 @@ export interface PagoRegistrado {
           </div>
         }
         @if (modoTransferencia()) {
-          <app-registrar-transferencia [prestamoId]="prestamoId()" [montoSugerido]="exigible()" />
+          <app-registrar-transferencia [prestamoId]="prestamoId()" [montoSugerido]="exigible()" (registrado)="transferenciaRegistrada($event)" />
         } @else {
         @if (motivoInvalido(); as motivo) {
           <p class="text-sm text-amber-700">{{ motivo }}</p>
@@ -235,7 +235,7 @@ export class RegistrarPago {
   protected readonly conQr = computed(() =>
     !this.conVoucher() && this.medio() === 'YAPE' ? this.qrDisponible() : this.medio() === 'TRANSFERENCIA' && this.tarjetaDisponible() && this.formaTransferencia() === 'TARJETA',
   );
-  /** Transferencia: ya la hizo el cliente por su cuenta; se registra con su voucher y queda pendiente. */
+  /** Transferencia: ya la hizo el cliente por su cuenta; se registra con su voucher y el pago queda hecho de inmediato. */
   protected readonly formaTransferencia = signal<'VOUCHER' | 'TARJETA'>('VOUCHER');
   protected readonly modoTransferencia = computed(() => this.medio() === 'TRANSFERENCIA' && this.formaTransferencia() === 'VOUCHER');
   protected readonly montoNumero = computed(() => Number(this.monto()));
@@ -312,6 +312,18 @@ export class RegistrarPago {
       this.error.set(mensajeDeError(e));
     }
     this.pagado.emit({ prestamoId: this.prestamoId(), pagoId });
+  }
+
+  /** La transferencia ya quedó registrada como pago: misma confirmación y comprobante que los demás medios. */
+  protected async transferenciaRegistrada(t: TransferenciaRegistrada): Promise<void> {
+    this.confirmacion.set({ monto: t.monto, medio: 'TRANSFERENCIA', detalle: t.detalle });
+    this.pagoId.set(t.pagoId);
+    try {
+      this.cuotas.set(await this.pagos.cuotas(this.prestamoId()));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    }
+    this.pagado.emit({ prestamoId: this.prestamoId(), pagoId: t.pagoId });
   }
 
   protected elegir(modalidad: Modalidad): void {
