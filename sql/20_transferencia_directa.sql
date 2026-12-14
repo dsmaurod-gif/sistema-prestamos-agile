@@ -196,6 +196,114 @@ begin
 end $$;
 
 -- ---------- Configuración que necesita la pantalla ----------
+-- ---------- Destinatario: por nombre (con variantes) o por número de cuenta / CCI ----------
+insert into parametros (clave, valor, nota) values
+  ('ia_cuentas', '', 'Números de cuenta y CCI de la empresa que reciben transferencias, separados por ; (el voucher puede mostrarlos completos o solo los últimos dígitos)')
+on conflict (clave) do nothing;
+
+-- Nombre: cada palabra leída debe coincidir (2 primeras letras) con una palabra distinta de algún nombre de la lista, en cualquier
+-- orden. Así «Diego Rodriguez», «Rodriguez Diego» o «Diego M. Rod*» valen para «Diego Mauricio Rodriguez». Si el nombre
+-- configurado tiene 2 o más palabras, lo leído debe tener al menos 2 (un nombre suelto como «Diego» no basta).
+create or replace function fn_destinatario_coincide(p_leido text, p_lista text) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare t1 text[]; t2 text[]; v_nombre text; i int; j int; ok boolean; usado boolean[]; hallado boolean;
+begin
+  if trim(coalesce(p_lista, '')) = '' then return null; end if;
+  t1 := array_remove(string_to_array(fn_norm_nombre(p_leido), ' '), '');
+  if coalesce(array_length(t1, 1), 0) = 0 then return false; end if;
+  foreach v_nombre in array string_to_array(p_lista, ';') loop
+    t2 := array_remove(string_to_array(fn_norm_nombre(v_nombre), ' '), '');
+    if coalesce(array_length(t2, 1), 0) = 0 then continue; end if;
+    if array_length(t1, 1) > array_length(t2, 1) then continue; end if;
+    if array_length(t2, 1) >= 2 and array_length(t1, 1) < 2 then continue; end if;
+    usado := array_fill(false, array[array_length(t2, 1)]);
+    ok := true;
+    for i in 1 .. array_length(t1, 1) loop
+      hallado := false;
+      for j in 1 .. array_length(t2, 1) loop
+        if not usado[j] and left(t1[i], least(length(t1[i]), length(t2[j]), 2)) = left(t2[j], least(length(t1[i]), length(t2[j]), 2)) then
+          usado[j] := true; hallado := true; exit;
+        end if;
+      end loop;
+      if not hallado then ok := false; exit; end if;
+    end loop;
+    if ok then return true; end if;
+  end loop;
+  return false;
+end $$;
+
+-- Cuenta: lo leído (solo dígitos, mínimo 4) debe ser el final de alguna cuenta/CCI configurada (o ser igual).
+-- null = no hay cuentas configuradas.
+create or replace function fn_cuenta_coincide(p_leido text, p_lista text) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare v_l text := regexp_replace(coalesce(p_leido, ''), '[^0-9]', '', 'g'); v_c text; v_e text;
+begin
+  if trim(coalesce(p_lista, '')) = '' then return null; end if;
+  if length(v_l) < 4 then return false; end if;
+  foreach v_e in array string_to_array(p_lista, ';') loop
+    v_c := regexp_replace(v_e, '[^0-9]', '', 'g');
+    if length(v_c) >= 4 and right(v_c, length(v_l)) = v_l then return true; end if;
+  end loop;
+  return false;
+end $$;
+
+create or replace function fn_comparar_lectura(p_datos jsonb, p_monto numeric, p_fecha date, p_ref text) returns jsonb
+language plpgsql stable set search_path = public as $$
+declare
+  v_m jsonb := '[]'::jsonb; v_monto numeric; v_fecha date; v_conf numeric; v_op text; v_lista text; v_cuentas text; v_coincide boolean; v_cta boolean;
+  v_conf_min numeric := coalesce(fn_param_num('ia_confianza_min'), 0.85);
+begin
+  if coalesce((p_datos->>'es_comprobante')::boolean, false) is not true then
+    v_m := v_m || to_jsonb('La imagen no parece un comprobante de pago.'::text);
+  end if;
+
+  v_monto := case when jsonb_typeof(p_datos->'monto') = 'number' then (p_datos->>'monto')::numeric end;
+  if v_monto is null then
+    v_m := v_m || to_jsonb('No se leyó el monto del voucher.'::text);
+  elsif abs(v_monto - p_monto) >= 0.005 then
+    v_m := v_m || to_jsonb(format('El monto del voucher (S/ %s) no coincide con el ingresado (S/ %s).',
+                                   to_char(v_monto, 'FM999,990.00'), to_char(p_monto, 'FM999,990.00')));
+  end if;
+
+  begin v_fecha := (p_datos->>'fecha')::date; exception when others then v_fecha := null; end;
+  if v_fecha is null then
+    v_m := v_m || to_jsonb('No se leyó la fecha del voucher.'::text);
+  elsif v_fecha <> p_fecha then
+    v_m := v_m || to_jsonb(format('La fecha del voucher (%s) no coincide con la ingresada (%s).',
+                                   to_char(v_fecha, 'DD/MM/YYYY'), to_char(p_fecha, 'DD/MM/YYYY')));
+  end if;
+
+  v_op := ltrim(lower(regexp_replace(coalesce(p_datos->>'numero_operacion', ''), '[^A-Za-z0-9]', '', 'g')), '0');
+  if v_op = '' then
+    v_m := v_m || to_jsonb('No se leyó el número de operación del voucher.'::text);
+  elsif v_op <> ltrim(lower(regexp_replace(p_ref, '[^A-Za-z0-9]', '', 'g')), '0') then
+    v_m := v_m || to_jsonb(format('El N.° de operación del voucher (%s) no coincide con el ingresado (%s).',
+                                   p_datos->>'numero_operacion', p_ref));
+  end if;
+
+  v_lista := coalesce((select valor from parametros where clave = 'ia_destinatarios'), '');
+  v_cuentas := coalesce((select valor from parametros where clave = 'ia_cuentas'), '');
+  v_coincide := fn_destinatario_coincide(p_datos->>'destinatario', v_lista);
+  v_cta := fn_cuenta_coincide(p_datos->>'cuenta_destino', v_cuentas);
+  if v_coincide is null and v_cta is null then
+    v_m := v_m || to_jsonb('No hay cuentas ni nombres de la empresa configurados: no se verificó el destinatario.'::text);
+  elsif not coalesce(v_coincide, false) and not coalesce(v_cta, false) then
+    v_m := v_m || to_jsonb(format('El destinatario del voucher (%s) no es una cuenta de la empresa.',
+      coalesce(p_datos->>'destinatario', p_datos->>'cuenta_destino', 'no se leyó')));
+  end if;
+
+  if jsonb_typeof(p_datos->'senales_edicion') = 'array' and jsonb_array_length(p_datos->'senales_edicion') > 0 then
+    v_m := v_m || to_jsonb('La IA vio señales de edición: ' || left((p_datos->'senales_edicion')::text, 200));
+  end if;
+
+  v_conf := case when jsonb_typeof(p_datos->'confianza') = 'number' then (p_datos->>'confianza')::numeric else 0 end;
+  if v_conf < v_conf_min then
+    v_m := v_m || to_jsonb(format('Confianza de la lectura baja (%s).', round(v_conf, 2)));
+  end if;
+
+  return jsonb_build_object('veredicto', case when jsonb_array_length(v_m) = 0 then 'VERIFICADO' else 'REVISAR' end, 'motivos', v_m);
+end $$;
+
 create or replace function fn_config_lectura_ia() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_t trabajadores%rowtype := fn_sesion();
@@ -214,6 +322,7 @@ $$;
 -- ---------- Permisos ----------
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on function fn_cuenta_coincide(text, text) from public, anon, authenticated;
     revoke all on function fn_registrar_pago_transferencia(uuid, numeric, date, text, text, text), fn_config_lectura_ia()
       from public, anon, authenticated;
     grant execute on function fn_registrar_pago_transferencia(uuid, numeric, date, text, text, text), fn_config_lectura_ia()

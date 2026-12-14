@@ -185,7 +185,7 @@ describe('veredicto', () => {
     await param('ia_destinatarios', '');
     const r = await verificar();
     expect(r.veredicto).toBe('REVISAR');
-    expect(r.motivos.join(' ')).toMatch(/No hay cuentas de la empresa configuradas/);
+    expect(r.motivos.join(' ')).toMatch(/No hay cuentas ni nombres de la empresa configurados/);
   });
 
   it('SIN_VERIFICAR si la IA falló; el veredicto no se pisa al resolver dos veces', async () => {
@@ -206,5 +206,42 @@ describe('veredicto', () => {
     expect(await q('Prestamos Castillo', 'Diego Rodriguez;Prestamos Castillo')).toBe(true);
     expect(await q('', 'Diego')).toBe(false);
     expect(await q('Diego', '')).toBeNull();
+  });
+
+  it('acepta variantes del nombre: sin segundo nombre, otro orden o recortado', async () => {
+    const q = (a, b) => valor(db, `select fn_destinatario_coincide($1, $2)`, [a, b]);
+    const nombre = 'Diego Mauricio Rodriguez';
+    expect(await q('Diego Rodriguez', nombre)).toBe(true);
+    expect(await q('Rodriguez Diego', nombre)).toBe(true);
+    expect(await q('Diego M. Rod*', nombre)).toBe(true);
+    expect(await q('Diego Mau*', nombre)).toBe(true);
+    expect(await q('Diego', nombre)).toBe(false); // un nombre suelto no basta
+    expect(await q('Diego Gomez', nombre)).toBe(false);
+    expect(await q('Diego Diego', nombre)).toBe(false); // cada palabra del nombre se usa una sola vez
+    expect(await q('Diego', 'Diego')).toBe(true);
+  });
+
+  it('el destinatario también se verifica por número de cuenta o CCI (completo o solo los últimos dígitos)', async () => {
+    const q = (a, b) => valor(db, `select fn_cuenta_coincide($1, $2)`, [a, b]);
+    const lista = '19400000123456;00219400000012345698';
+    expect(await q('19400000123456', lista)).toBe(true);
+    expect(await q('194-00000123-4-56', lista)).toBe(true);
+    expect(await q('****3456', lista)).toBe(true);
+    expect(await q('00219400000012345698', lista)).toBe(true);
+    expect(await q('0012345698', lista)).toBe(true);
+    expect(await q('3457', lista)).toBe(false);
+    expect(await q('456', lista)).toBe(false); // menos de 4 dígitos no sirve
+    expect(await q('', lista)).toBe(false);
+    expect(await q('3456', '')).toBeNull();
+  });
+
+  it('VERIFICADO por cuenta cuando el voucher no muestra el nombre; sin nombre ni cuenta válida queda en REVISAR', async () => {
+    await param('ia_cuentas', '19400000123456;00219400000012345698');
+    const ok = await verificar({ ref: '7766554' }, lectura({ numero_operacion: '7766554', destinatario: null, cuenta_destino: '****3456' }));
+    expect(ok.veredicto).toBe('VERIFICADO');
+    const mal = await verificar({ ref: '7766555', archivo: jpg('c') }, lectura({ numero_operacion: '7766555', destinatario: null, cuenta_destino: '****9999' }));
+    expect(mal.veredicto).toBe('REVISAR');
+    expect(mal.motivos.join(' ')).toMatch(/no es una cuenta de la empresa/);
+    await param('ia_cuentas', '');
   });
 });

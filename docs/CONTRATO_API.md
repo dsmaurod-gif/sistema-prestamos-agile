@@ -129,7 +129,7 @@ Se registra como **pago al instante**: no hay estado pendiente ni confirmación 
 - `fn_comprobante` incluye `transferencia {id, canal, estado, voucher_mime, verificado_ia}` cuando el pago viene de una transferencia.
 
 ### Verificación del voucher con IA, antes de registrar (`sql/19_lectura_ia_voucher.sql` + Edge Function `verificar-voucher`)
-Todo apagado por defecto (parámetros en `parametros`): `lectura_ia_voucher`, `ia_confianza_min` (0.85), `ia_destinatarios` (nombres de las cuentas de la empresa separados por `;`), `ia_verificaciones_hora` (30).
+Todo apagado por defecto (parámetros en `parametros`): `lectura_ia_voucher`, `ia_confianza_min` (0.85), `ia_destinatarios` (nombres separados por `;`; compara las 2 primeras letras de cada palabra, en cualquier orden, y admite variantes sin segundo nombre), `ia_cuentas` (cuentas/CCI separados por `;`; el voucher debe coincidir en los últimos 4 dígitos o más; basta que coincida nombre o cuenta), `ia_verificaciones_hora` (30).
 Con `lectura_ia_voucher` = `on` **no se puede registrar el pago por transferencia sin que la IA haya verificado el voucher**:
 - `fn_config_lectura_ia()` → `{activa}` (la pantalla decide si pide la verificación).
 - Edge Function `verificar-voucher` (POST `{prestamo_id, monto, fecha_operacion, referencia, voucher_base64}`, requiere sesión). Con la sesión del trabajador llama a `fn_preparar_verificacion` (mismas reglas que el registro; límite por hora), manda la imagen a Gemini (secreto `GEMINI_API_KEY`, opcional `GEMINI_MODEL`) y guarda el veredicto con `fn_resolver_verificacion`. Responde `{verificacion_id, veredicto, motivos, leido}`.
