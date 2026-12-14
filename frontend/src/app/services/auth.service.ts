@@ -14,8 +14,11 @@ export class AuthService {
 
   readonly trabajador = this.trabajadorActual.asReadonly();
   readonly esAdmin = computed(() => this.trabajadorActual()?.rol === 'ADMIN');
-  /** El asesor consulta la cartera de todas las sedes, no solo la suya. */
-  readonly esAsesor = computed(() => this.trabajadorActual()?.rol === 'ASESOR');
+  readonly esAsesorGeneral = computed(() => this.trabajadorActual()?.rol === 'ASESOR_GENERAL');
+  /** El asesor de sede solo trabaja con su sucursal. */
+  readonly esAsesorSede = computed(() => this.trabajadorActual()?.rol === 'ASESOR_SEDE');
+  /** El asesor general y el administrador consultan todas las sedes y pueden cambiar de una a otra. */
+  readonly puedeVerTodasLasSedes = computed(() => this.esAsesorGeneral() || this.esAdmin());
 
   /** Se ejecuta al arrancar la app: recupera la sesión guardada, si la hay. */
   async inicializar(): Promise<void> {

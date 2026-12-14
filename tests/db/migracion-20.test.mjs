@@ -16,7 +16,7 @@ describe('migración del script 20 sobre una base con 18 y 19', () => {
     const reg = (ref, r) => valor(db, `select fn_registrar_transferencia($1,100,'2026-01-31',$2,'APP_BANCO',$3)`, [prestamo, ref, jpg(r)]);
     const pendiente = await reg('48291736', 'a');
     const rechazada = await reg('48291737', 'b');
-    await sesion(db, 'Trujillo', 'ASESOR');
+    await sesion(db, 'Trujillo', 'ASESOR_GENERAL');
     await db.query(`select fn_rechazar_transferencia($1, 'datos incorrectos')`, [rechazada]);
     expect(Number(await valor(db, `select count(*) from transferencias`))).toBe(2);
     expect(pendiente).toBeTruthy();

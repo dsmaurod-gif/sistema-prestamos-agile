@@ -1,6 +1,7 @@
 // Tipos de docs/CONTRATO_API.md. Si cambia una función SQL, se corrige aquí y en su servicio.
 
-export type Rol = 'TRABAJADOR' | 'ASESOR' | 'ADMIN';
+/** ASESOR_SEDE: asesor de una sucursal (solo su sede). ASESOR_GENERAL y ADMIN: todas las sedes. */
+export type Rol = 'ASESOR_SEDE' | 'ASESOR_GENERAL' | 'ADMIN';
 export type EstadoCliente = 'AL_DIA' | 'MOROSO' | 'EXTRAJUDICIAL';
 export type EstadoPrestamo = 'VIGENTE' | 'CANCELADO';
 export type EstadoCuota = 'PENDIENTE' | 'PAGADA' | 'VENCIDA';

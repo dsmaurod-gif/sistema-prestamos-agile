@@ -15,8 +15,8 @@ create table trabajadores (
   sede_id       int  not null references sedes(id),
   nombre        text not null,
   email         text not null unique,
-  rol           text not null default 'TRABAJADOR' check (rol in ('TRABAJADOR','ASESOR','ADMIN')),
-                                              -- ASESOR: ve la cartera de todas las sedes
+  rol           text not null default 'ASESOR_SEDE' check (rol in ('ASESOR_SEDE','ASESOR_GENERAL','ADMIN')),
+                                              -- ASESOR_SEDE: asesor de una sucursal (solo ve su sede). ASESOR_GENERAL y ADMIN ven todas las sedes.
   activo        boolean not null default true,
   auth_user_id  uuid,                         -- vínculo opcional con Supabase Auth
   creado_en     timestamptz not null default now()

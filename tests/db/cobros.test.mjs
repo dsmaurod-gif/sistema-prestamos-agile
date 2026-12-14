@@ -130,7 +130,7 @@ describe('registrar el pago de un cobro', () => {
     await sesion(db, 'Piura');
     await expect(registrar(c)).rejects.toThrow(/otro trabajador/);
     await expect(valor(db, `select estado from fn_cobro_obtener($1)`, [c.id])).rejects.toThrow(/otro trabajador/);
-    await sesion(db, 'Trujillo', 'ASESOR');
+    await sesion(db, 'Trujillo', 'ASESOR_GENERAL');
     expect(await valor(db, `select estado from fn_cobro_obtener($1)`, [c.id])).toBe('PENDIENTE');
   });
 });

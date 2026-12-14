@@ -97,7 +97,7 @@ declare v_t trabajadores%rowtype := fn_sesion(); c cobros%rowtype;
 begin
   select * into c from cobros where cobros.id = p_cobro;
   if not found then raise exception 'Cobro no encontrado.'; end if;
-  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR', 'ADMIN') then
+  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') then
     raise exception 'Este cobro lo creó otro trabajador.';
   end if;
   return query select c.id, c.numero, c.monto,
@@ -112,7 +112,7 @@ declare v_t trabajadores%rowtype := fn_sesion(); c cobros%rowtype;
 begin
   select * into c from cobros where id = p_cobro for update;
   if not found then raise exception 'Cobro no encontrado.'; end if;
-  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR', 'ADMIN') then
+  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') then
     raise exception 'Este cobro lo creó otro trabajador.';
   end if;
   if c.estado <> 'PENDIENTE' then raise exception 'El cobro ya no está pendiente.'; end if;
@@ -155,7 +155,7 @@ begin
   if not found then raise exception 'Cobro no encontrado.'; end if;
   if c.estado = 'REGISTRADO' then return c.pago_id; end if;
   if c.estado <> 'PENDIENTE' then raise exception 'El cobro fue cancelado.'; end if;
-  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR', 'ADMIN') then
+  if c.trabajador_id <> v_t.id and v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') then
     raise exception 'Este cobro lo creó otro trabajador.';
   end if;
   if c.mp_payment_id is distinct from p_mp_payment_id then

@@ -24,12 +24,14 @@ drop trigger if exists trg_prestamo_inmutable on prestamos;
 drop trigger if exists trg_cuota_inmutable on cuotas;
 drop table if exists bitacora cascade;
 
--- Rol ASESOR
+-- Roles: ASESOR_SEDE (antes TRABAJADOR), ASESOR_GENERAL y ADMIN
 alter table trabajadores drop constraint if exists trabajadores_rol_check;
+update trabajadores set rol = 'ASESOR_SEDE' where rol = 'TRABAJADOR';
+alter table trabajadores alter column rol set default 'ASESOR_SEDE';
 alter table trabajadores add constraint trabajadores_rol_check
-  check (rol in ('TRABAJADOR','ASESOR','ADMIN'));
+  check (rol in ('ASESOR_SEDE','ASESOR_GENERAL','ADMIN'));
 insert into trabajadores (sede_id, nombre, email, rol)
-select id, 'Asesor', 'asesor@prestamos.demo', 'ASESOR' from sedes where ciudad = 'Trujillo'
+select id, 'Asesor General', 'asesor@prestamos.demo', 'ASESOR_GENERAL' from sedes where ciudad = 'Trujillo'
 on conflict (email) do nothing;
 
 -- Clientes: solo DNI, sin RUC ni verificación externa

@@ -172,7 +172,7 @@ begin
 
   select * into v_p from prestamos where id = p_prestamo;
   if not found then raise exception 'Préstamo no encontrado.'; end if;
-  if v_t.rol = 'TRABAJADOR' and v_p.sede_id <> v_t.sede_id then
+  if v_t.rol = 'ASESOR_SEDE' and v_p.sede_id <> v_t.sede_id then
     raise exception 'Solo puede registrar transferencias de préstamos de su sede.';
   end if;
   if v_p.estado <> 'VIGENTE' then raise exception 'El préstamo ya está cancelado.'; end if;
@@ -308,7 +308,7 @@ begin
   if coalesce((select valor from parametros where clave = 'ia_confirmacion_automatica'), 'off') <> 'on' then return null; end if;
   select * into x from transferencias where id = p_id for update;
   if not found then raise exception 'Transferencia no encontrada.'; end if;
-  if v_t.rol = 'TRABAJADOR' and (x.sede_id <> v_t.sede_id or x.registrado_por <> v_t.id) then
+  if v_t.rol = 'ASESOR_SEDE' and (x.sede_id <> v_t.sede_id or x.registrado_por <> v_t.id) then
     raise exception 'Transferencia de otra sede.';
   end if;
   if x.estado <> 'PENDIENTE' or x.ia_veredicto is distinct from 'VERIFICADO' then return null; end if;
@@ -347,7 +347,7 @@ begin
     join trabajadores tr on tr.id = x.registrado_por
     left join trabajadores tv on tv.id = x.resuelto_por
    where (p_estado is null or x.estado = p_estado)
-     and (case when v_t.rol = 'TRABAJADOR' then x.sede_id = v_t.sede_id else p_sede is null or x.sede_id = p_sede end)
+     and (case when v_t.rol = 'ASESOR_SEDE' then x.sede_id = v_t.sede_id else p_sede is null or x.sede_id = p_sede end)
    order by (x.estado = 'PENDIENTE') desc, x.registrado_en desc
    limit 300;
 end $$;

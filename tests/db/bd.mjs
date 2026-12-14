@@ -30,7 +30,7 @@ export async function crearBase({ scripts = SCRIPTS, fecha = '2026-06-15' } = {}
 }
 
 /** Abre la sesión (JWT) del trabajador de esa ciudad y rol; las funciones lo toman de aquí. */
-export async function sesion(db, ciudad = 'Trujillo', rol = 'TRABAJADOR') {
+export async function sesion(db, ciudad = 'Trujillo', rol = 'ASESOR_SEDE') {
   await db.query(
     `select set_config('request.jwt.claims', json_build_object('sub', t.auth_user_id)::text, false)
        from trabajadores t join sedes s on s.id = t.sede_id where s.ciudad = $1 and t.rol = $2`,
@@ -53,7 +53,7 @@ export async function valor(db, sql, params = []) {
   return fila ? Object.values(fila)[0] : undefined;
 }
 
-export async function trabajador(db, ciudad = 'Trujillo', rol = 'TRABAJADOR') {
+export async function trabajador(db, ciudad = 'Trujillo', rol = 'ASESOR_SEDE') {
   return valor(
     db,
     `select t.id from trabajadores t join sedes s on s.id = t.sede_id where s.ciudad = $1 and t.rol = $2 limit 1`,

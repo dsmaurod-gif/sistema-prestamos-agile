@@ -74,7 +74,7 @@ describe.skipIf(!hayHistorial)('migración desde la v1.3', () => {
     const db = await baseMigrada();
     expect(await valor(db, `select count(*)::int from clientes`)).toBeGreaterThan(0);
     expect(await valor(db, `select count(*)::int from cuotas where estado = 'PAGADA' and pagado <> cuota`)).toBe(0);
-    expect(await valor(db, `select rol from trabajadores where email = 'asesor@prestamos.demo'`)).toBe('ASESOR');
+    expect(await valor(db, `select rol from trabajadores where email = 'asesor@prestamos.demo'`)).toBe('ASESOR_GENERAL');
     expect(await valor(db, `select count(*)::int from parametros where clave in ('metodo_cuota','mora_modalidad','liberacion_cupo')`)).toBe(0);
 
     await fijarFecha(db, '');
@@ -82,7 +82,7 @@ describe.skipIf(!hayHistorial)('migración desde la v1.3', () => {
     const prestamo = await valor(db, `select p.id from prestamos p join clientes c on c.id = p.cliente_id where c.dni = '70000006'`);
     const pago = await valor(db, `select fn_registrar_pago($1, 10, 'YAPE')`, [prestamo]);
     expect(await valor(db, `select (fn_comprobante($1))->>'tipo'`, [pago])).toBe('AMORTIZACION');
-    await sesion(db, 'Trujillo', 'ASESOR');
+    await sesion(db, 'Trujillo', 'ASESOR_GENERAL');
     expect(await valor(db, `select count(distinct sede)::int from fn_cartera_inicio(p_todas => true)`)).toBeGreaterThan(1);
   });
 

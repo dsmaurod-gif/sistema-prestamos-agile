@@ -137,7 +137,7 @@ begin
 
   select * into v_p from prestamos where id = p_prestamo;
   if not found then raise exception 'Préstamo no encontrado.'; end if;
-  if v_t.rol = 'TRABAJADOR' and v_p.sede_id <> v_t.sede_id then
+  if v_t.rol = 'ASESOR_SEDE' and v_p.sede_id <> v_t.sede_id then
     raise exception 'Solo puede registrar transferencias de préstamos de su sede.';
   end if;
   if v_p.estado <> 'VIGENTE' then raise exception 'El préstamo ya está cancelado.'; end if;
@@ -197,7 +197,7 @@ begin
     join trabajadores tr on tr.id = x.registrado_por
     left join trabajadores tv on tv.id = x.resuelto_por
    where (p_estado is null or x.estado = p_estado)
-     and (case when v_t.rol = 'TRABAJADOR' then x.sede_id = v_t.sede_id else p_sede is null or x.sede_id = p_sede end)
+     and (case when v_t.rol = 'ASESOR_SEDE' then x.sede_id = v_t.sede_id else p_sede is null or x.sede_id = p_sede end)
    order by (x.estado = 'PENDIENTE') desc, x.registrado_en desc
    limit 300;
 end $$;
@@ -209,7 +209,7 @@ declare v_t trabajadores%rowtype := fn_sesion(); x transferencias%rowtype;
 begin
   select * into x from transferencias where id = p_id;
   if not found then raise exception 'Transferencia no encontrada.'; end if;
-  if v_t.rol = 'TRABAJADOR' and x.sede_id <> v_t.sede_id then raise exception 'Transferencia de otra sede.'; end if;
+  if v_t.rol = 'ASESOR_SEDE' and x.sede_id <> v_t.sede_id then raise exception 'Transferencia de otra sede.'; end if;
   return jsonb_build_object('mime', x.voucher_mime, 'base64', encode(x.voucher, 'base64'));
 end $$;
 
@@ -218,7 +218,7 @@ create or replace function fn_confirmar_transferencia(p_id uuid) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_t trabajadores%rowtype := fn_sesion(); x transferencias%rowtype; v_pago uuid;
 begin
-  if v_t.rol not in ('ASESOR', 'ADMIN') then
+  if v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') then
     raise exception 'Solo un asesor o un administrador puede confirmar una transferencia.';
   end if;
   select * into x from transferencias where id = p_id for update;
@@ -237,7 +237,7 @@ create or replace function fn_rechazar_transferencia(p_id uuid, p_motivo text) r
 language plpgsql security definer set search_path = public as $$
 declare v_t trabajadores%rowtype := fn_sesion(); x transferencias%rowtype; v_m text := trim(coalesce(p_motivo, ''));
 begin
-  if v_t.rol not in ('ASESOR', 'ADMIN') then
+  if v_t.rol not in ('ASESOR_GENERAL', 'ADMIN') then
     raise exception 'Solo un asesor o un administrador puede rechazar una transferencia.';
   end if;
   if length(v_m) < 5 then raise exception 'Indique el motivo del rechazo (mínimo 5 caracteres).'; end if;

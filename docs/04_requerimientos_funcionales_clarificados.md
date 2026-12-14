@@ -7,7 +7,7 @@ Documento de requerimientos funcionales alineado a la arquitectura, entidades, e
 ## Alineación previa con el modelo actual del sistema
 
 Para evitar malentendidos al implementar, se toman los nombres y estados reales del proyecto:
-- **Sesión y sucursal:** El usuario autenticado tiene una ficha en `trabajadores` con su `rol` (`TRABAJADOR` o `ADMIN`) y su sucursal asignada (`sede_id` / `sedes.nombre`).
+- **Sesión y sucursal:** El usuario autenticado tiene una ficha en `trabajadores` con su `rol` (`ASESOR_SEDE`, `ASESOR_GENERAL` o `ADMIN`) y su sucursal asignada (`sede_id` / `sedes.nombre`).
 - **Estados reales en el sistema:**
   - En `prestamos`: `VIGENTE` y `CANCELADO` (este último equivale a préstamo **pagado** en su totalidad).
   - En `cuotas`: `PENDIENTE`, `VENCIDA` y `PAGADA`.
@@ -130,7 +130,7 @@ Cada registro visible en las tablas de la pantalla principal debe mostrar un ind
 
 Puntos que la especificación no definía, confirmados por el equipo:
 
-1. **Roles y sedes:** `TRABAJADOR` y `ADMIN` ven en `/inicio` solo su sede; el `ASESOR` puede elegir otra sede o "Todas las sedes". Cualquier usuario consulta y cobra préstamos de cualquier sede desde `/prestamos` (punto 1.4). La restricción de `/inicio` se valida en la base de datos.
+1. **Roles y sedes:** El `ASESOR_SEDE` (un asesor por sucursal) ve en `/inicio` solo su sede; el `ASESOR_GENERAL` y el `ADMIN` pueden elegir cualquier sede o "Todas las sedes" y ven los colores de vencimiento de la sede elegida. Cualquier usuario consulta y cobra préstamos de cualquier sede desde `/prestamos` (punto 1.4). La restricción de `/inicio` se valida en la base de datos.
 2. **Bloque del mes:** se evalúa por préstamo. Un préstamo sin cuotas vencidas cuya próxima cuota vence este mes aparece aunque su cliente esté `MOROSO` por otro préstamo.
 3. **Préstamos con fecha pasada:** las cuotas que ya vencieron al registrarlo quedan `VENCIDA` y cobran mora desde el día siguiente a su vencimiento.
 4. **Base de la mora:** 1% diario simple (no compuesto) sobre lo que falta pagar de la cuota (capital + interés).

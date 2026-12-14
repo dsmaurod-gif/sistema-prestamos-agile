@@ -11,7 +11,7 @@ const prestamoCon = async (desembolso, { ciudad = 'Trujillo', monto = 600, plazo
   const id = await valor(db, `select fn_aprobar_prestamo($1, $2, $3, true, $4::date)`, [cliente, monto, plazo, desembolso]);
   return { cliente, id };
 };
-const cartera = async (ciudad = 'Trujillo', rol = 'TRABAJADOR', args = '') => {
+const cartera = async (ciudad = 'Trujillo', rol = 'ASESOR_SEDE', args = '') => {
   await sesion(db, ciudad, rol);
   return (await db.query(`select * from fn_cartera_inicio(${args})`)).rows;
 };
@@ -99,7 +99,7 @@ describe('bloques y exclusiones', () => {
 });
 
 describe('navegación por mes', () => {
-  const enMes = (mes, ciudad = 'Trujillo', rol = 'TRABAJADOR') => cartera(ciudad, rol, `p_mes => '${mes}'::date`);
+  const enMes = (mes, ciudad = 'Trujillo', rol = 'ASESOR_SEDE') => cartera(ciudad, rol, `p_mes => '${mes}'::date`);
 
   it('en otro mes aparecen las cuotas de ese mes, todo como vigente, y los morosos de hoy', async () => {
     const alDia = await prestamoCon('2026-05-18'); // cuotas: 17/06, 17/07, 16/08
@@ -136,9 +136,9 @@ describe('navegación por mes', () => {
 
 describe('sede del usuario', () => {
   it('un trabajador solo ve su sede', async () => {
-    await expect(cartera('Trujillo', 'TRABAJADOR', 'p_todas => true')).rejects.toThrow(/Solo un asesor/);
+    await expect(cartera('Trujillo', 'ASESOR_SEDE', 'p_todas => true')).rejects.toThrow(/Solo el asesor general/);
     const piura = await valor(db, `select id from sedes where ciudad = 'Piura'`);
-    await expect(cartera('Trujillo', 'TRABAJADOR', `p_sede => ${piura}`)).rejects.toThrow(/Solo un asesor/);
+    await expect(cartera('Trujillo', 'ASESOR_SEDE', `p_sede => ${piura}`)).rejects.toThrow(/Solo el asesor general/);
   });
 
   it('el asesor ve por defecto su sede y puede pedir otra o todas', async () => {
@@ -146,13 +146,31 @@ describe('sede del usuario', () => {
     const piura = await prestamoCon('2026-05-18', { ciudad: 'Piura' });
     const idPiura = await valor(db, `select id from sedes where ciudad = 'Piura'`);
 
-    const propia = await cartera('Trujillo', 'ASESOR');
+    const propia = await cartera('Trujillo', 'ASESOR_GENERAL');
     expect(fila(propia, trujillo.id)).toBeDefined();
     expect(fila(propia, piura.id)).toBeUndefined();
-    const otra = await cartera('Trujillo', 'ASESOR', `p_sede => ${idPiura}`);
+    const otra = await cartera('Trujillo', 'ASESOR_GENERAL', `p_sede => ${idPiura}`);
     expect(fila(otra, piura.id)).toBeDefined();
     expect(fila(otra, trujillo.id)).toBeUndefined();
-    const todas = await cartera('Trujillo', 'ASESOR', 'p_todas => true');
+    const todas = await cartera('Trujillo', 'ASESOR_GENERAL', 'p_todas => true');
     expect(fila(todas, piura.id) && fila(todas, trujillo.id)).toBeTruthy();
+  });
+});
+
+describe('roles: asesor de sede, asesor general y administrador', () => {
+  it('el administrador también puede ver otra sede o todas, con sus colores', async () => {
+    const piura = await prestamoCon('2026-05-21', { ciudad: 'Piura' }); // vence 20/06: verde
+    const idPiura = await valor(db, `select id from sedes where ciudad = 'Piura'`);
+    expect(fila(await cartera('Trujillo', 'ADMIN', `p_sede => ${idPiura}`), piura.id)).toMatchObject({ color: 'VERDE' });
+    expect(fila(await cartera('Trujillo', 'ADMIN', 'p_todas => true'), piura.id)).toBeDefined();
+  });
+
+  it('existen los tres roles y no queda ningún TRABAJADOR', async () => {
+    const roles = (await db.query(`select rol, count(*)::int n from trabajadores group by rol order by rol`)).rows;
+    expect(roles).toEqual([
+      { rol: 'ADMIN', n: 1 },
+      { rol: 'ASESOR_GENERAL', n: 1 },
+      { rol: 'ASESOR_SEDE', n: 5 },
+    ]);
   });
 });
